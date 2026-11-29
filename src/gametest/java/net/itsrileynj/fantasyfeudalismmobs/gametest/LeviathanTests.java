@@ -423,6 +423,7 @@ public final class LeviathanTests {
         level.addFreshEntity(fish);
 
         float[] followYaw = {0};
+        long[] diveStart = {0};
         h.onEachTick(() -> boat.setPos(boat.getX(), 117.75, z));
         h.startSequence()
                 .thenIdle(25)
@@ -457,11 +458,20 @@ public final class LeviathanTests {
                 .thenWaitUntil(() -> h.assertTrue(Math.abs(Mth.wrapDegrees(fish.getYRot() - followYaw[0])) > 45
                                 && fish.getDeltaMovement().length() < .06,
                         "It turns before diving"))
-                .thenWaitUntil(() -> h.assertTrue(fish.getDeltaMovement().y < -.22
+                .thenWaitUntil(() -> h.assertTrue(fish.getDeltaMovement().y < -.02
                                 && Math.abs(Mth.wrapDegrees(fish.getYRot() - followYaw[0])) > 160,
-                        "It dives once it is facing away from the boat"))
-                .thenWaitUntil(() -> h.assertTrue(fish.getY() <= 100.5,
-                        "The Leviathan returns to its normal patrol depth"))
+                        "It starts to descend once it faces away from the boat"))
+                .thenExecute(() -> {
+                    h.assertTrue(fish.getDeltaMovement().y > -.075, "The descent starts gently");
+                    diveStart[0] = h.getTick();
+                    h.onEachTick(() -> h.assertTrue(fish.getDeltaMovement().y >= -.18,
+                            "The Leviathan stays within its slower descent speed"));
+                })
+                .thenWaitUntil(() -> h.assertTrue(fish.getY() <= 100.15
+                                && fish.getDeltaMovement().y > -.04 && Math.abs(fish.getXRot()) <= 18,
+                        "It levels out as it settles at patrol depth"))
+                .thenExecute(() -> h.assertTrue(h.getTick() - diveStart[0] >= 40,
+                        "The Leviathan takes more time to return to patrol depth"))
                 .thenSucceed();
     }
 

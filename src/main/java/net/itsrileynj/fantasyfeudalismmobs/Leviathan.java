@@ -53,6 +53,7 @@ public final class Leviathan extends WaterAnimal implements Enemy {
     private static final double BOAT_FOLLOW_DISTANCE = 8;
     private static final double BOAT_FOLLOW_DEPTH = 10.5;
     private static final double BOAT_FOLLOW_SPEED = .48;
+    private static final double BOAT_DIVE_SPEED = .18;
     private static final int BOAT_NOTICE_RANGE = 44;
     private static final int[][] DEEP_OCEAN_EDGE_SAMPLES = {
             {0, 0}, {10, 0}, {-10, 0}, {0, 10}, {0, -10}, {7, 7}, {7, -7}, {-7, 7}, {-7, -7}
@@ -577,16 +578,17 @@ public final class Leviathan extends WaterAnimal implements Enemy {
                 return true;
             }
             case DIVING -> {
-                double distance = getY() - boatDiveY;
-                if (distance > .25) {
-                    Vec3 descent = new Vec3(0, -Math.min(distance, .33), 0);
-                    Vec3 step = getDeltaMovement().lerp(escapeHeading.scale(.10).add(descent), .45);
-                    if (!canSwim(step)) step = getDeltaMovement().lerp(descent, .45).multiply(0, 1, 0);
-                    if (canSwim(step)) {
-                        pointAlong(step, CRUISE_TURN_SPEED);
-                        setDeltaMovement(step);
-                        return true;
-                    }
+                double distance = Math.max(0, getY() - boatDiveY);
+                double sinkSpeed = Math.min(BOAT_DIVE_SPEED, distance * .13);
+                Vec3 course = escapeHeading.scale(.10);
+                Vec3 motion = getDeltaMovement().lerp(course.add(0, -sinkSpeed, 0), .22);
+                motion = new Vec3(motion.x, Mth.clamp(motion.y, -distance, 0), motion.z);
+                if (!canSwim(motion)) motion = motion.multiply(0, 1, 0);
+                if (canSwim(motion)) {
+                    // Ease back to level as the descent slows near patrol depth.
+                    pointAlong(course.add(0, motion.y, 0), CRUISE_TURN_SPEED);
+                    setDeltaMovement(motion);
+                    if (distance > .10 || motion.y < -.015 || Math.abs(getXRot()) > 8F) return true;
                 }
                 boatBreakoff = BoatBreakoff.NONE;
                 nextBoatScan = tickCount + 20;
