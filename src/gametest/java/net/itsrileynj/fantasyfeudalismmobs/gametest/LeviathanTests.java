@@ -70,6 +70,23 @@ public final class LeviathanTests {
         });
     }
 
+    @GameTest(template = "test_empty", timeoutTicks = 320)
+    public static void leviathanDivesAwayFromShallows(GameTestHelper h) {
+        for (int x = 4; x <= 27; x++) for (int z = 5; z <= 23; z++) {
+            int floor = x >= 18 ? 22 : 1;
+            for (int y = 1; y <= 26; y++) h.setBlock(x, y, z, y <= floor ? Blocks.STONE : Blocks.WATER);
+        }
+        var fish = h.spawn(Leviathans.ENTITY.get(), 15, 24, 14);
+        fish.moveTo(fish.getX(), fish.getY(), fish.getZ(), -90F, 0F);
+        double shoalEdge = h.absoluteVec(new Vec3(18, 0, 14)).x;
+        double diveDepth = h.absoluteVec(new Vec3(15, 20, 14)).y;
+        h.onEachTick(() -> h.assertTrue(fish.getX() < shoalEdge,
+                "The Leviathan should avoid entering the shallow shelf ahead"));
+        h.succeedWhen(() -> h.assertTrue(fish.getY() < diveDepth && fish.isInWater(),
+                "The Leviathan should dive in the deeper water beside the shelf. Position " + fish.position()
+                        + ", target depth " + diveDepth + ", movement " + fish.getDeltaMovement()));
+    }
+
     @GameTest(template = "test_empty", timeoutTicks = 40)
     public static void leviathanTailCanBeHitBeyondItsCenter(GameTestHelper h) {
         var fish = h.spawn(Leviathans.ENTITY.get(), 19, 6, 19);

@@ -39,6 +39,10 @@ public final class Leviathan extends WaterAnimal implements Enemy {
     private static final int BITE_EXIT_TICKS = 9;
     private static final double ORBIT_RADIUS = 20;
     private static final double CRUISE_SPEED = .17;
+    private static final int MIN_HUNT_WATER_DEPTH = 6;
+    private static final int PREFERRED_WATER_DEPTH = 24;
+    private static final int PREFERRED_SUBMERGENCE = 18;
+    private static final int[] PATROL_TURN_OPTIONS = {0, 45, -45, 90, -90, 135, -135, 180};
     private static final double PUSH_OFF_SPEED = .14;
     private static final Vec3 SURFACE_DIVE = new Vec3(0, -.23, 0);
     private static final double LUNGE_SPEED = 1.30;
@@ -62,6 +66,8 @@ public final class Leviathan extends WaterAnimal implements Enemy {
     private Vec3 charge = Vec3.ZERO;
     private Vec3 idleHeading = Vec3.ZERO;
     private int nextIdleTurn;
+    private int nextDepthCheck;
+    private double patrolDive;
     private int orbitDirection = 1;
     private Vec3 previousMouth;
     private float previousGape;
@@ -404,7 +410,7 @@ public final class Leviathan extends WaterAnimal implements Enemy {
     private boolean validPrey(Player player) {
         return player.isAlive() && !player.isCreative() && !player.isSpectator()
                 && distanceToSqr(player) <= 44 * 44
-                && level().getFluidState(BlockPos.containing(player.getX(), player.getY(.55), player.getZ())).is(FluidTags.WATER);
+                && hasWaterDepth(new Vec3(player.getX(), player.getY(.55), player.getZ()), MIN_HUNT_WATER_DEPTH);
     }
 
     private Vec3 aimAt(Player prey) {
@@ -525,18 +531,86 @@ public final class Leviathan extends WaterAnimal implements Enemy {
             nextIdleTurn = tickCount + 180 + random.nextInt(121);
         } else if (tickCount >= nextIdleTurn) {
             float yaw = getYRot() + 40F * (random.nextFloat() - .5F);
-            float pitch = 6F * (random.nextFloat() - .5F);
-            idleHeading = Vec3.directionFromRotation(pitch, yaw);
+            idleHeading = Vec3.directionFromRotation(0F, yaw);
             nextIdleTurn = tickCount + 180 + random.nextInt(121);
         }
-        if (!swim(idleHeading, .09, requireSubmerged)) {
+        if (tickCount >= nextDepthCheck) {
+            nextDepthCheck = tickCount + 12;
+            findDeeperPatrolCourse(requireSubmerged);
+        }
+        if (!swim(new Vec3(idleHeading.x, patrolDive, idleHeading.z), .09, requireSubmerged)) {
             idleHeading = Vec3.directionFromRotation(0F, getYRot() + 180F);
+            nextDepthCheck = tickCount;
+        }
+    }
+
+    private void findDeeperPatrolCourse(boolean requireSubmerged) {
+        Vec3 origin = position();
+        WaterColumn here = waterColumn(origin);
+        patrolDive = 0;
+        if (here != null && requireSubmerged) {
+            double depth = Math.max(here.floor() + 3, here.surface() - PREFERRED_SUBMERGENCE);
+            double patrolY = Math.min(depth, here.surface() - getBbHeight());
+            patrolDive = Mth.clamp((patrolY - getY()) * .16, -.55, .35);
+        }
+
+        Vec3 heading = new Vec3(idleHeading.x, 0, idleHeading.z).normalize();
+        if (heading.lengthSqr() == 0) heading = Vec3.directionFromRotation(0F, getYRot());
+        Vec3 best = heading;
+        double bestScore = Double.NEGATIVE_INFINITY;
+        for (int turn : PATROL_TURN_OPTIONS) {
+            Vec3 direction = heading.yRot(turn * Mth.DEG_TO_RAD);
+            if (!canSwim(direction.scale(1.4), requireSubmerged)) continue;
+            WaterColumn near = waterColumn(origin.add(direction.scale(3)));
+            WaterColumn far = waterColumn(origin.add(direction.scale(7)));
+            if (near == null || far == null) continue;
+
+            // Score the shallower point along the route so a deep spot on the
+            // far side of a sandbar cannot make that route look safe.
+            int depth = Math.min(near.depth(), far.depth());
+            double score = 2 * Math.min(depth, PREFERRED_WATER_DEPTH) - Math.abs(turn) / 30.0;
+            if (score > bestScore) {
+                best = direction;
+                bestScore = score;
+            }
+            if (turn == 0 && depth >= PREFERRED_WATER_DEPTH) break;
+        }
+        idleHeading = best;
+    }
+
+    private WaterColumn waterColumn(Vec3 point) {
+        BlockPos start = BlockPos.containing(point.add(0, .15, 0));
+        if (!level().hasChunkAt(start) || !level().getFluidState(start).is(FluidTags.WATER)) return null;
+        return new WaterColumn(start.getY() - countWater(start, -1, PREFERRED_WATER_DEPTH),
+                start.getY() + countWater(start, 1, PREFERRED_WATER_DEPTH) + 1);
+    }
+
+    private boolean hasWaterDepth(Vec3 point, int minimum) {
+        BlockPos start = BlockPos.containing(point);
+        if (!level().hasChunkAt(start) || !level().getFluidState(start).is(FluidTags.WATER)) return false;
+        int remaining = minimum - 1 - countWater(start, -1, minimum - 1);
+        return remaining == 0 || countWater(start, 1, remaining) >= remaining;
+    }
+
+    private int countWater(BlockPos start, int direction, int limit) {
+        var cursor = start.mutable();
+        int count = 0;
+        while (count < limit && level().getFluidState(cursor.move(0, direction, 0)).is(FluidTags.WATER)) {
+            count++;
+        }
+        return count;
+    }
+
+    private record WaterColumn(int floor, int surface) {
+        int depth() {
+            return surface - floor;
         }
     }
 
     private void stopPatrol() {
         entityData.set(WANDERING, false);
         idleHeading = Vec3.ZERO;
+        nextDepthCheck = 0;
     }
 
     private boolean swim(Vec3 course, double speed, boolean requireSubmerged) {
@@ -563,6 +637,10 @@ public final class Leviathan extends WaterAnimal implements Enemy {
             // Curve along the current heading and ease off the thrust through sharp turns.
             double thrust = Mth.clamp(1 - headingError / 100F, .13F, 1F);
             step = Vec3.directionFromRotation(getXRot(), getYRot()).scale(speed * thrust);
+            if (wandering) {
+                // Keep the chosen dive rate while the head eases into its new heading.
+                step = new Vec3(step.x, direct.y * speed, step.z);
+            }
         }
         Vec3 motion = getDeltaMovement().lerp(step, .34);
         setDeltaMovement(canSwim(motion, requireSubmerged) ? motion : Vec3.ZERO);
@@ -578,6 +656,7 @@ public final class Leviathan extends WaterAnimal implements Enemy {
         BlockPos bottom = BlockPos.containing(next.add(0, .15, 0));
         return level().hasChunkAt(bottom) && level().getFluidState(bottom).is(FluidTags.WATER)
                 && (!requireSubmerged || hasWaterAtSwimHeight(next))
+                && (!requireSubmerged || entityData.get(WANDERING) || hasWaterDepth(next.add(0, .15, 0), MIN_HUNT_WATER_DEPTH))
                 && level().noCollision(this, getBoundingBox().move(step));
     }
 
