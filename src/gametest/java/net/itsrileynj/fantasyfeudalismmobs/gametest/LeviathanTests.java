@@ -419,30 +419,47 @@ public final class LeviathanTests {
         level.addFreshEntity(boat);
         h.assertTrue(player.startRiding(boat, true), "The player boards a boat in deep ocean");
         var fish = Leviathans.ENTITY.get().create(level);
-        fish.moveTo(startX, 109, z, -90F, 0F);
+        fish.moveTo(startX, 106, z, -90F, 0F);
         level.addFreshEntity(fish);
 
+        float[] followYaw = {0};
         h.onEachTick(() -> boat.setPos(boat.getX(), 117.75, z));
         h.startSequence()
                 .thenIdle(25)
                 .thenExecute(() -> {
-                    h.assertTrue(fish.getY() < 113, "A stationary boat does not draw the Leviathan to the surface");
+                    h.assertTrue(fish.getY() < 107, "A stationary boat does not draw the Leviathan to the surface");
                     h.onEachTick(() -> boat.setDeltaMovement(.20, 0, 0));
                 })
-                .thenWaitUntil(() -> h.assertTrue(fish.getY() > 115.45 && fish.getX() > startX + 10
+                .thenWaitUntil(() -> h.assertTrue(fish.getY() > 107.30 && fish.getY() < 107.8 && fish.getX() > startX + 10
                                 && boat.getX() - fish.getX() > 6 && boat.getX() - fish.getX() < 14,
-                        "The Leviathan follows behind the moving boat at fin-out-of-water depth. Fish "
+                        "The Leviathan follows the moving boat just below the surface. Fish "
                                 + fish.position() + ", boat " + boat.position()))
+                .thenExecuteFor(55, () -> {
+                    h.assertTrue(fish.getY() > 107.25 && fish.getY() < 107.8,
+                            "The Leviathan holds its submerged following depth");
+                    double highestPart = Arrays.stream(fish.getParts())
+                            .mapToDouble(part -> part.getBoundingBox().maxY).max().orElseThrow();
+                    h.assertTrue(highestPart < 117.88,
+                            "The Leviathan's tail and fins remain underwater through a full stroke. Highest part: " + highestPart);
+                })
                 .thenExecute(() -> {
+                    followYaw[0] = fish.getYRot();
                     boat.setPos(origin.getMinBlockX() + 58, 117.75, z);
                     h.assertTrue(boat.distanceToSqr(fish) < 44 * 44, "The boat is still within pursuit range");
                 })
                 .thenWaitUntil(() -> {
-                    h.assertTrue(fish.getDeltaMovement().y < -.25 && Math.abs(fish.getDeltaMovement().x) < .05,
-                            "The Leviathan breaks off and dives straight down near the biome edge");
+                    h.assertTrue(fish.getDeltaMovement().horizontalDistance() < .13
+                                    && Math.abs(Mth.wrapDegrees(fish.getYRot() - followYaw[0])) < 4,
+                            "The Leviathan brakes before turning");
                     h.assertTrue(level.getBiome(boat.blockPosition()).is(BiomeTags.IS_DEEP_OCEAN),
-                            "It starts diving before the boat crosses the biome border");
+                            "It breaks off before the boat crosses the biome border");
                 })
+                .thenWaitUntil(() -> h.assertTrue(Math.abs(Mth.wrapDegrees(fish.getYRot() - followYaw[0])) > 45
+                                && fish.getDeltaMovement().length() < .06,
+                        "It turns before diving"))
+                .thenWaitUntil(() -> h.assertTrue(fish.getDeltaMovement().y < -.22
+                                && Math.abs(Mth.wrapDegrees(fish.getYRot() - followYaw[0])) > 160,
+                        "It dives once it is facing away from the boat"))
                 .thenWaitUntil(() -> h.assertTrue(fish.getY() <= 100.5,
                         "The Leviathan returns to its normal patrol depth"))
                 .thenSucceed();

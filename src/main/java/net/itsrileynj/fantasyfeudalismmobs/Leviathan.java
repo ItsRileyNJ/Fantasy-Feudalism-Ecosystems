@@ -51,6 +51,7 @@ public final class Leviathan extends WaterAnimal implements Enemy {
     private static final double ORBIT_RADIUS = 20;
     private static final double CRUISE_SPEED = .17;
     private static final double BOAT_FOLLOW_DISTANCE = 8;
+    private static final double BOAT_FOLLOW_DEPTH = 10.5;
     private static final double BOAT_FOLLOW_SPEED = .48;
     private static final int BOAT_NOTICE_RANGE = 44;
     private static final int[][] DEEP_OCEAN_EDGE_SAMPLES = {
@@ -88,7 +89,10 @@ public final class Leviathan extends WaterAnimal implements Enemy {
     private Player followedBoatRider;
     private int nextBoatScan;
     private int lastBoatMovement;
-    private double boatDiveY = Double.NaN;
+    private BoatBreakoff boatBreakoff = BoatBreakoff.NONE;
+    private Vec3 escapeHeading = Vec3.ZERO;
+    private double boatDiveY;
+
     private Vec3 charge = Vec3.ZERO;
     private Vec3 idleHeading = Vec3.ZERO;
     private int nextIdleTurn;
@@ -135,7 +139,7 @@ public final class Leviathan extends WaterAnimal implements Enemy {
             @Override
             protected boolean resetXRotOnTick() {
                 // Preserve the pitch set by the charge or the dive after following a boat.
-                return huntPhase() != LUNGE && huntPhase() != SNAP && Double.isNaN(boatDiveY);
+                return huntPhase() != LUNGE && huntPhase() != SNAP && boatBreakoff != BoatBreakoff.DIVING;
             }
         };
         setId(ENTITY_COUNTER.getAndAdd(getParts().length + 1) + 1);
@@ -422,7 +426,7 @@ public final class Leviathan extends WaterAnimal implements Enemy {
     protected void customServerAiStep() {
         if (!isInWater() || level().getDifficulty() == Difficulty.PEACEFUL) {
             followedBoatRider = null;
-            boatDiveY = Double.NaN;
+            boatBreakoff = BoatBreakoff.NONE;
             stopPatrol();
             if (huntPhase() != CIRCLE) enter(CIRCLE);
             return;
@@ -478,8 +482,10 @@ public final class Leviathan extends WaterAnimal implements Enemy {
         circle(prey);
     }
 
+    private enum BoatBreakoff { NONE, BRAKING, TURNING, DIVING }
+
     private boolean followSurfaceBoat() {
-        if (!Double.isNaN(boatDiveY)) return diveAfterBoat();
+        if (boatBreakoff != BoatBreakoff.NONE) return breakOffBoatPursuit();
         if (followedBoatRider == null && tickCount >= nextBoatScan) {
             nextBoatScan = tickCount + 12;
             if (!isDeepOcean(blockPosition())) return false;
@@ -503,11 +509,12 @@ public final class Leviathan extends WaterAnimal implements Enemy {
             if (column != null && tickCount - lastBoatMovement <= 20 && swimBehindBoat(boat, column)) return true;
         }
         followedBoatRider = null;
-        // Do not chase the boat horizontally while returning to patrol depth.
         WaterColumn here = waterColumn(position());
         if (here == null) return false;
         boatDiveY = Math.max(here.floor() + 3, here.surface() - PREFERRED_SUBMERGENCE);
-        return diveAfterBoat();
+        escapeHeading = Vec3.directionFromRotation(0F, getYRot()).reverse();
+        boatBreakoff = BoatBreakoff.BRAKING;
+        return breakOffBoatPursuit();
     }
 
     private static boolean boatIsMoving(Boat boat) {
@@ -520,7 +527,7 @@ public final class Leviathan extends WaterAnimal implements Enemy {
     private WaterColumn safeBoatColumn(Boat boat) {
         Vec3 keel = boat.position().add(0, -.35, 0);
         WaterColumn column = waterColumn(keel);
-        if (column == null || column.depth() < MIN_HUNT_WATER_DEPTH
+        if (column == null || column.depth() < BOAT_FOLLOW_DEPTH + 1
                 || Math.abs(boat.getY() - column.surface()) > 1.5) return null;
         BlockPos sample = BlockPos.containing(keel.x, column.surface() - 2, keel.z);
         for (int[] offset : DEEP_OCEAN_EDGE_SAMPLES) {
@@ -538,9 +545,9 @@ public final class Leviathan extends WaterAnimal implements Enemy {
         float headingError = pointAlong(toward, AIM_TURN_SPEED);
         double speed = Mth.clamp((toward.length() - BOAT_FOLLOW_DISTANCE) * .11, 0, BOAT_FOLLOW_SPEED);
         speed *= Mth.clamp(1 - headingError / 90F, 0F, 1F);
-        // Keep the body submerged at this depth while the dorsal fin clears the surface.
-        double surfaceY = column.surface() - getBbHeight() - .1;
-        double vertical = Mth.clamp((surfaceY - getY()) * .23, -.24, .24);
+        // Leave clearance for the full tail stroke while following a boat.
+        double followY = column.surface() - BOAT_FOLLOW_DEPTH;
+        double vertical = Mth.clamp((followY - getY()) * .23, -.24, .24);
         Vec3 step = Vec3.directionFromRotation(0, getYRot()).scale(speed).add(0, vertical, 0);
         Vec3 motion = getDeltaMovement().lerp(step, .45);
         if (!isDeepOcean(BlockPos.containing(position().add(motion)))) return false;
@@ -552,17 +559,41 @@ public final class Leviathan extends WaterAnimal implements Enemy {
         return true;
     }
 
-    private boolean diveAfterBoat() {
-        double distance = getY() - boatDiveY;
-        Vec3 step = new Vec3(0, -Math.min(distance, .33), 0);
-        if (distance <= .25 || !canSwim(step)) {
-            boatDiveY = Double.NaN;
-            nextBoatScan = tickCount + 20;
-            return false;
+    private boolean breakOffBoatPursuit() {
+        switch (boatBreakoff) {
+            case BRAKING -> {
+                Vec3 brake = getDeltaMovement().multiply(.76, .55, .76);
+                if (brake.lengthSqr() > .035 * .035 && canSwim(brake)) {
+                    setDeltaMovement(brake);
+                } else {
+                    setDeltaMovement(Vec3.ZERO);
+                    boatBreakoff = BoatBreakoff.TURNING;
+                }
+                return true;
+            }
+            case TURNING -> {
+                setDeltaMovement(Vec3.ZERO);
+                if (pointAlong(escapeHeading, 9F) <= 5F) boatBreakoff = BoatBreakoff.DIVING;
+                return true;
+            }
+            case DIVING -> {
+                double distance = getY() - boatDiveY;
+                if (distance > .25) {
+                    Vec3 descent = new Vec3(0, -Math.min(distance, .33), 0);
+                    Vec3 step = getDeltaMovement().lerp(escapeHeading.scale(.10).add(descent), .45);
+                    if (!canSwim(step)) step = getDeltaMovement().lerp(descent, .45).multiply(0, 1, 0);
+                    if (canSwim(step)) {
+                        pointAlong(step, CRUISE_TURN_SPEED);
+                        setDeltaMovement(step);
+                        return true;
+                    }
+                }
+                boatBreakoff = BoatBreakoff.NONE;
+                nextBoatScan = tickCount + 20;
+            }
+            default -> {}
         }
-        pointAlong(step, CRUISE_TURN_SPEED);
-        setDeltaMovement(step);
-        return true;
+        return false;
     }
 
     private boolean validPrey(Player player) {
