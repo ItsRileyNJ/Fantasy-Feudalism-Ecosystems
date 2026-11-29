@@ -8,6 +8,8 @@ import net.minecraft.util.Mth;
 
 final class LeviathanModel extends HierarchicalModel<Leviathan> {
     private static final float[] SHARP_TURN_ANGLES = {.38F, .44F, .49F, .43F, .46F, .37F, .34F, .29F, .22F, .16F};
+    private static final float MAX_TAIL_ROLL = 60F * Mth.DEG_TO_RAD;
+    private static final float[] TAIL_ROLL_SHARES = {0F, 0F, 0F, 0F, 0F, .04F, .07F, .11F, .17F, .61F};
     private static final int[] CURL_DELAYS = {0, 1, 2, 3, 4, 5, 6, 7, 8, 10};
     private static final float[] STROKE_STRENGTHS = {.30F, .43F, .51F, .49F, .62F, .58F, .69F, .65F, .73F, .68F};
     private static final int[] TENTACLE_DELAYS = {0, 1, 2, 4, 6, 8, 9};
@@ -83,9 +85,13 @@ final class LeviathanModel extends HierarchicalModel<Leviathan> {
         float amplitude = fish.swimAmplitude(partialTick);
         float pushOffAge = fish.pushOffTick() - 1F + partialTick;
         body.xRot = Mth.lerp(partialTick, fish.xRotO, fish.getXRot()) * Mth.DEG_TO_RAD;
-        float bank = -fish.swimCurve(0, partialTick) * .27F;
-        body.zRot = bank;
         float curl = -fish.swimCurve(0, partialTick);
+        body.zRot = curl * .27F;
+        // Bank the flukes as the turn reaches the tail, then ease them level.
+        float tailTurn = Mth.lerp(.55F, curl, -fish.swimCurve(3, partialTick));
+        float rollProgress = Mth.clamp(Math.abs(tailTurn) / .65F, 0F, 1F);
+        float rollWeight = rollProgress * rollProgress * (3F - 2F * rollProgress);
+        float tailRoll = Math.copySign(MAX_TAIL_ROLL * rollWeight, tailTurn);
         float totalBend = 0F;
         for (int joint = 0; joint < spine.length; joint++) {
             // Carry the turn down the spine. The immediate component keeps
@@ -98,6 +104,7 @@ final class LeviathanModel extends HierarchicalModel<Leviathan> {
             // The horizontal flukes drive a pitch wave. Yaw carries the turn down the spine.
             section.yRot = curve * SHARP_TURN_ANGLES[joint];
             section.xRot += Mth.sin(jointStroke) * strength * .65F + pushOff * .20F;
+            section.zRot += tailRoll * TAIL_ROLL_SHARES[joint];
             totalBend += Math.abs(section.yRot);
         }
         // Limit the full chain, so a reversal cannot fold the tip into the body.
@@ -113,6 +120,10 @@ final class LeviathanModel extends HierarchicalModel<Leviathan> {
         }
         animateFluke(leftFluke, -1F, fish.flukeDrag(-1F, partialTick), stroke, amplitude);
         animateFluke(rightFluke, 1F, fish.flukeDrag(1F, partialTick), stroke, amplitude);
+        // Remove shared roll from individual fluke flex as the tail takes over banking.
+        float sharedFlukeRoll = (leftFluke.zRot + rightFluke.zRot) * .5F * rollWeight;
+        leftFluke.zRot -= sharedFlukeRoll;
+        rightFluke.zRot -= sharedFlukeRoll;
         float flukePushOff = tailPushOff(pushOffAge - spine.length * .34F);
         leftFluke.xRot += flukePushOff * .19F;
         rightFluke.xRot += flukePushOff * .19F;
