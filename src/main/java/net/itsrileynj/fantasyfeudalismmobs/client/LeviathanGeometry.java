@@ -180,15 +180,15 @@ final class LeviathanGeometry {
     private static void headTentacle(PartDefinition body, String name, float side, int v) {
         var joint = body.addOrReplaceChild(name, CubeListBuilder.create(),
                 PartPose.offset(side * 4F, -3.25F, -10.8F));
-        // Lay the rest pose back along the flank, tapering up toward the tip.
+        // Rise sharply off the cheek, then flatten toward the raised tip.
         float[][] sections = {
-                {.92F, -.08F, 2.35F, 1.5F},
-                {.58F, -.22F, 2.75F, 1.27F},
-                {.37F, -.45F, 3F, 1.03F},
+                {.92F, -1.46F, 2.35F, 1.5F},
+                {.58F, -1.20F, 2.75F, 1.27F},
+                {.37F, -.94F, 3F, 1.03F},
                 {.24F, -.73F, 3F, .80F},
-                {.10F, -.96F, 2.8F, .59F},
-                {.06F, -1.22F, 2.4F, .39F},
-                {.04F, -1.51F, 2.1F, .21F}
+                {.10F, -.49F, 2.8F, .59F},
+                {.06F, -.26F, 2.4F, .39F},
+                {.04F, -.09F, 2.1F, .21F}
         };
         for (int i = 0; i < sections.length; i++) {
             float x = side * sections[i][0];

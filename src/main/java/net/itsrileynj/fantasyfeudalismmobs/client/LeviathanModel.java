@@ -11,7 +11,7 @@ import org.joml.Vector3f;
 final class LeviathanModel extends HierarchicalModel<Leviathan> {
     private static final int[] TENTACLE_DELAYS = {0, 1, 2, 4, 6, 8, 9};
     private static final float[] TENTACLE_SPREAD = {.32F, .58F, .88F, 1.15F, 1.43F, 1.67F, 1.89F};
-    private static final float[] HEAD_TENTACLE_SWEEP = {.20F, .36F, .52F, .69F, .86F, 1.02F, 1.16F};
+    private static final float[] HEAD_TENTACLE_SWEEP = {1F, .91F, .79F, .66F, .52F, .38F, .24F};
 
     private final ModelPart root;
     private final ModelPart body;
