@@ -1,11 +1,15 @@
 package net.itsrileynj.fantasyfeudalismmobs;
 
+import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.protocol.game.ClientboundSoundPacket;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
-import net.minecraft.sounds.SoundEvents;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.sounds.SoundEvent;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.util.Mth;
 import net.minecraft.world.Difficulty;
@@ -23,7 +27,9 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.common.NeoForgeMod;
 import net.neoforged.neoforge.entity.PartEntity;
+import net.neoforged.neoforge.event.EventHooks;
 
 public final class Leviathan extends WaterAnimal implements Enemy {
     public static final byte CIRCLE = 0, STARE = 1, LUNGE = 2, SNAP = 3;
@@ -35,8 +41,8 @@ public final class Leviathan extends WaterAnimal implements Enemy {
     private static final int FLARE_FOLLOW_THROUGH_TICKS = 6;
     private static final float FLARE_OPEN_STEP = 1F / 45F;
     private static final float FLARE_CLOSE_STEP = 1F / 24F;
-    private static final int CIRCLE_TICKS = 80;
-    private static final int BETWEEN_BITES_CIRCLE_TICKS = 180;
+    private static final int CIRCLE_TICKS = 160;
+    private static final int BETWEEN_BITES_CIRCLE_TICKS = 260;
     private static final int FAST_EXIT_TICKS = 6;
     private static final int BITE_EXIT_TICKS = 9;
     private static final double ORBIT_RADIUS = 20;
@@ -67,6 +73,7 @@ public final class Leviathan extends WaterAnimal implements Enemy {
     private int phaseTicks;
     private int circleDuration = CIRCLE_TICKS;
     private int scanDelay;
+    private int screechDelay = -1;
     private Vec3 charge = Vec3.ZERO;
     private Vec3 idleHeading = Vec3.ZERO;
     private int nextIdleTurn;
@@ -420,6 +427,15 @@ public final class Leviathan extends WaterAnimal implements Enemy {
             swimPastBite();
             return;
         }
+        if (huntPhase() == STARE || huntPhase() == LUNGE) {
+            Player swimmer = getTarget() instanceof Player player && isHuntableSwimmer(player)
+                    && hasLineOfSight(player) ? player : null;
+            phaseTicks++;
+            if (huntPhase() == STARE) stare(swimmer);
+            else lunge(swimmer);
+            return;
+        }
+        tickScreech();
         Player prey = getTarget() instanceof Player player && validPrey(player) ? player : null;
         if (prey == null) {
             if (getTarget() != null) setTarget(null);
@@ -441,17 +457,45 @@ public final class Leviathan extends WaterAnimal implements Enemy {
 
         stopPatrol();
         phaseTicks++;
-        switch (huntPhase()) {
-            case STARE -> stare(prey);
-            case LUNGE -> lunge(prey);
-            default -> circle(prey);
-        }
+        circle(prey);
     }
 
     private boolean validPrey(Player player) {
-        return player.isAlive() && !player.isCreative() && !player.isSpectator()
-                && distanceToSqr(player) <= 44 * 44
+        return distanceToSqr(player) <= 44 * 44 && isHuntableSwimmer(player);
+    }
+
+    private boolean isHuntableSwimmer(Player player) {
+        return player.level() == level() && player.isAlive() && !player.isCreative() && !player.isSpectator()
                 && hasWaterDepth(player.position(), MIN_HUNT_WATER_DEPTH);
+    }
+
+    private void tickScreech() {
+        if (screechDelay < 0) screechDelay = 900 + random.nextInt(901);
+        if (--screechDelay > 0) return;
+        var listener = level().getNearestPlayer(getX(), getY(), getZ(), Leviathans.SCREECH_RANGE,
+                entity -> entity.isEyeInFluidType(NeoForgeMod.WATER_TYPE.value()));
+        if (listener == null) {
+            screechDelay = 40;
+            return;
+        }
+        playSound(Leviathans.SCREECH.get(), 1F, 1F);
+        screechDelay = 900 + random.nextInt(901);
+    }
+
+    @Override
+    public void playSound(SoundEvent sound, float volume, float pitch) {
+        if (isSilent() || !(level() instanceof ServerLevel server)) return;
+        var event = EventHooks.onPlaySoundAtPosition(server, getX(), getY(), getZ(),
+                BuiltInRegistries.SOUND_EVENT.wrapAsHolder(sound), getSoundSource(), volume, pitch);
+        if (event.isCanceled() || event.getSound() == null) return;
+        float range = event.getSound().value().getRange(event.getNewVolume());
+        var packet = new ClientboundSoundPacket(event.getSound(), event.getSource(), getX(), getY(), getZ(),
+                event.getNewVolume(), event.getNewPitch(), server.getRandom().nextLong());
+        for (var listener : server.players()) {
+            if (distanceToSqr(listener) <= range * range && listener.isEyeInFluidType(NeoForgeMod.WATER_TYPE.value())) {
+                listener.connection.send(packet);
+            }
+        }
     }
 
     private Vec3 aimAt(Player prey) {
@@ -463,7 +507,9 @@ public final class Leviathan extends WaterAnimal implements Enemy {
         double distance = aim.length();
         if (phaseTicks >= circleDuration && distance >= 17 && distance <= 22 && hasLineOfSight(prey)) {
             circleDuration = CIRCLE_TICKS;
+            charge = aim.normalize();
             enter(STARE);
+            playSound(Leviathans.GROWL.get(), 1F, 1F);
             stare(prey);
             return;
         }
@@ -476,16 +522,14 @@ public final class Leviathan extends WaterAnimal implements Enemy {
         if (!swim(course, CRUISE_SPEED, true) && phaseTicks % 20 == 0) orbitDirection = -orbitDirection;
     }
 
-    private void stare(Player prey) {
-        Vec3 aim = aimAt(prey);
-        if (aim.lengthSqr() > 25 * 25 || !hasLineOfSight(prey)) {
-            setDeltaMovement(getDeltaMovement().scale(.22));
-            enter(CIRCLE);
-            return;
+    private void stare(@Nullable Player prey) {
+        if (prey != null) {
+            Vec3 aim = aimAt(prey).normalize();
+            if (aim.lengthSqr() > 0) charge = aim;
         }
-        float headingError = pointAlong(aim, AIM_TURN_SPEED);
-        // Finish turning before counting the pause that telegraphs the lunge.
-        if (headingError > 5F) phaseTicks = 0;
+        float headingError = pointAlong(charge, AIM_TURN_SPEED);
+        // Turn first. Once the windup starts, the swimmer cannot reset it by changing course.
+        if (phaseTicks <= 1 && headingError > 5F) phaseTicks = 0;
         if (phaseTicks < STARE_TICKS) {
             entityData.set(FLARING, phaseTicks >= STARE_TICKS - FLARE_TICKS);
             int pushTick = Math.max(0, phaseTicks - (STARE_TICKS - PUSH_OFF_TICKS - 1));
@@ -495,38 +539,39 @@ public final class Leviathan extends WaterAnimal implements Enemy {
             Vec3 step = getDeltaMovement().scale(.22);
             if (pushTick > PUSH_OFF_LOAD_TICKS) {
                 double progress = (double) (pushTick - PUSH_OFF_LOAD_TICKS) / (PUSH_OFF_TICKS - PUSH_OFF_LOAD_TICKS);
-                Vec3 thrust = aim.normalize().scale(PUSH_OFF_SPEED * progress);
+                Vec3 thrust = charge.scale(PUSH_OFF_SPEED * progress);
                 step = canSwim(thrust) ? thrust : Vec3.ZERO;
             }
             setDeltaMovement(step);
             return;
         }
-        charge = aim.normalize();
         enter(LUNGE);
     }
 
-    private void lunge(Player prey) {
+    private void lunge(@Nullable Player prey) {
         if (phaseTicks <= PUSH_OFF_FOLLOW_THROUGH_TICKS) {
             entityData.set(PUSH_OFF_TICK, (byte) (PUSH_OFF_TICKS + phaseTicks));
         } else {
             entityData.set(PUSH_OFF_TICK, (byte) 0);
         }
-        Vec3 aim = aimAt(prey);
-        double speed = Math.min(LUNGE_SPEED, .20 + .23 * phaseTicks);
-        // Lead a moving swimmer, then steer through the water with limited
-        // authority so a late dodge can still carry the fish past its prey.
-        double lead = Mth.clamp((aim.length() - MOUTH_OFFSET) / LUNGE_SPEED, 0, 5);
-        Vec3 intercept = aim.add(prey.getDeltaMovement().scale(lead));
-        if (aim.dot(charge) > 0 && intercept.dot(charge) > 0) {
-            charge = charge.lerp(intercept.normalize(), .29).normalize();
+        if (prey != null) {
+            Vec3 aim = aimAt(prey);
+            // Lead the swimmer, with limited steering so a late dodge can still evade the bite.
+            double lead = Mth.clamp((aim.length() - MOUTH_OFFSET) / LUNGE_SPEED, 0, 5);
+            Vec3 intercept = aim.add(prey.getDeltaMovement().scale(lead));
+            if (aim.dot(charge) > 0 && intercept.dot(charge) > 0) {
+                charge = charge.lerp(intercept.normalize(), .29).normalize();
+            }
         }
+        double speed = Math.min(LUNGE_SPEED, .20 + .23 * phaseTicks);
         Vec3 step = attackStep(charge.scale(speed));
         if (phaseTicks > 35 || step.lengthSqr() == 0 || (phaseTicks > 2 && horizontalCollision)) {
             setDeltaMovement(getDeltaMovement().scale(.23));
             enter(CIRCLE);
             return;
         }
-        previousMouth = mouthPosition();
+        if (phaseTicks == 1) playSound(Leviathans.CHARGE.get(), 1F, 1F);
+        previousMouth = prey != null ? mouthPosition() : null;
         pointAlong(charge, AIM_TURN_SPEED);
         setDeltaMovement(step);
     }
@@ -545,7 +590,7 @@ public final class Leviathan extends WaterAnimal implements Enemy {
         if (contact != null && level().clip(new ClipContext(position().add(0, 1.1, 0), contact,
                 ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, this)).getType() == HitResult.Type.MISS
                 && doHurtTarget(prey)) {
-            playSound(SoundEvents.GENERIC_EAT, 1.15F, .65F);
+            playSound(Leviathans.BITE.get(), 1F, .65F);
             setDeltaMovement(momentum);
             circleDuration = BETWEEN_BITES_CIRCLE_TICKS;
             enter(SNAP);

@@ -228,7 +228,7 @@ public final class LeviathanTests {
         });
     }
 
-    @GameTest(template = "test_empty", batch = "leviathan_hunt", timeoutTicks = 520)
+    @GameTest(template = "test_empty", batch = "leviathan_hunt", timeoutTicks = 750)
     public static void leviathanHuntPausesLungesBitesAndStartsAgain(GameTestHelper h) {
         for (int x = 1; x < 39; x++) for (int z = 1; z < 39; z++) {
             h.setBlock(x, 1, z, Blocks.STONE);
@@ -243,7 +243,10 @@ public final class LeviathanTests {
                 "The Leviathan has 16.8 base bite damage");
         var seen = new HuntObservation();
         h.succeedWhen(() -> {
-            if (fish.getTarget() == player) seen.acquired = true;
+            if (fish.getTarget() == player) {
+                seen.acquired = true;
+                if (!seen.bit && seen.stareTicks == 0 && fish.huntPhase() == Leviathan.CIRCLE) seen.initialCircleTicks++;
+            }
             if (fish.isFlaring() && fish.huntPhase() != Leviathan.STARE) seen.flaredOutsideStare = true;
             if (fish.huntPhase() == Leviathan.STARE) {
                 if (seen.bit) seen.secondStare = true;
@@ -303,28 +306,40 @@ public final class LeviathanTests {
                     "The fish accelerates and bites a player strafing across its initial charge line");
             h.assertTrue(seen.exitTicks >= 5 && seen.minimumExitAdvance > .85 && seen.biteClearance > 2,
                     "The fish carries its speed through the bite and swims past the player");
-            h.assertTrue(seen.recoveryCircleTicks >= 180,
-                    "The fish circles for at least nine seconds before starting the next windup");
+            h.assertTrue(seen.initialCircleTicks >= 159 && seen.recoveryCircleTicks >= 260,
+                    "The fish circles for eight seconds initially and thirteen seconds after biting");
             h.assertTrue(seen.flaredBeforeLunge && !seen.flaredOutsideStare && seen.flareTicks == 34,
                     "The fish flares for the final thirty-four ticks before it lunges");
         });
     }
 
-    @GameTest(template = "test_empty", batch = "leviathan_surface_hunt", timeoutTicks = 400)
+    @GameTest(template = "test_empty", batch = "leviathan_surface_hunt", timeoutTicks = 500)
     public static void leviathanBitesPreyThatSurfacesDuringLunge(GameTestHelper h) {
-        for (int x = 1; x < 39; x++) for (int z = 1; z < 39; z++) {
+        for (int x = 1; x < 50; x++) for (int z = 1; z < 43; z++) {
             h.setBlock(x, 1, z, Blocks.STONE);
             for (int y = 2; y <= 8; y++) h.setBlock(x, y, z, Blocks.WATER);
         }
         Vec3 playerPos = h.absoluteVec(new Vec3(29.5, 6, 19.5));
-        Vec3 surface = h.absoluteVec(new Vec3(29.5, 8.8, 19.5));
         var player = spawnPrey(h, "SurfacePrey", playerPos);
         var fish = h.spawn(Leviathans.ENTITY.get(), 10, 5, 19);
+        long[] retreatTick = {0};
         h.startSequence()
+                .thenWaitUntil(() -> h.assertTrue(fish.huntPhase() == Leviathan.STARE && fish.isFlaring(),
+                        "The Leviathan starts its windup before the player swims away"))
+                .thenExecute(() -> {
+                    Vec3 away = player.position().subtract(fish.position()).multiply(1, 0, 1).normalize();
+                    Vec3 retreat = fish.position().add(away.scale(30));
+                    player.teleportTo(retreat.x, playerPos.y, retreat.z);
+                    retreatTick[0] = h.getTick();
+                })
                 .thenWaitUntil(() -> h.assertTrue(fish.huntPhase() == Leviathan.LUNGE
                                 && fish.getDeltaMovement().length() > .3,
                         "The Leviathan begins its lunge before the player surfaces"))
-                .thenExecute(() -> player.teleportTo(surface.x, surface.y, surface.z))
+                .thenExecute(() -> {
+                    h.assertTrue(h.getTick() - retreatTick[0] <= 44, "Retreating does not reset the original charge windup");
+                    double surface = h.absoluteVec(new Vec3(0, 8.8, 0)).y;
+                    player.teleportTo(player.getX(), surface, player.getZ());
+                })
                 .thenIdle(1)
                 .thenWaitUntil(() -> {
                     h.assertTrue(h.getLevel().getFluidState(BlockPos.containing(player.position())).is(FluidTags.WATER)
@@ -387,6 +402,7 @@ public final class LeviathanTests {
         int exitTicks;
         double minimumExitAdvance = Double.POSITIVE_INFINITY;
         double biteClearance;
+        int initialCircleTicks;
         int recoveryCircleTicks;
     }
 }

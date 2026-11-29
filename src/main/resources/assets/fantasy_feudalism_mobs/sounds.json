@@ -225,5 +225,69 @@
         "type": "event"
       }
     ]
+  },
+  "entity.leviathan.screech": {
+    "subtitle": "subtitles.fantasy_feudalism_mobs.leviathan.screech",
+    "sounds": [
+      {
+        "name": "fantasy_feudalism_mobs:entity/leviathan/screech_1",
+        "attenuation_distance": 128
+      },
+      {
+        "name": "fantasy_feudalism_mobs:entity/leviathan/screech_2",
+        "attenuation_distance": 128
+      },
+      {
+        "name": "fantasy_feudalism_mobs:entity/leviathan/screech_3",
+        "attenuation_distance": 128
+      },
+      {
+        "name": "fantasy_feudalism_mobs:entity/leviathan/screech_4",
+        "attenuation_distance": 128
+      }
+    ]
+  },
+  "entity.leviathan.growl": {
+    "subtitle": "subtitles.fantasy_feudalism_mobs.leviathan.growl",
+    "sounds": [
+      {
+        "name": "fantasy_feudalism_mobs:entity/leviathan/growl_9",
+        "attenuation_distance": 48
+      },
+      {
+        "name": "fantasy_feudalism_mobs:entity/leviathan/growl_10",
+        "attenuation_distance": 48
+      }
+    ]
+  },
+  "entity.leviathan.charge": {
+    "subtitle": "subtitles.fantasy_feudalism_mobs.leviathan.charge",
+    "sounds": [
+      {
+        "name": "fantasy_feudalism_mobs:entity/leviathan/attack_5",
+        "attenuation_distance": 48
+      },
+      {
+        "name": "fantasy_feudalism_mobs:entity/leviathan/attack_6",
+        "attenuation_distance": 48
+      },
+      {
+        "name": "fantasy_feudalism_mobs:entity/leviathan/attack_7",
+        "attenuation_distance": 48
+      },
+      {
+        "name": "fantasy_feudalism_mobs:entity/leviathan/attack_8",
+        "attenuation_distance": 48
+      }
+    ]
+  },
+  "entity.leviathan.bite": {
+    "subtitle": "subtitles.fantasy_feudalism_mobs.leviathan.bite",
+    "sounds": [
+      {
+        "name": "minecraft:entity.generic.eat",
+        "type": "event"
+      }
+    ]
   }
 }

@@ -1,6 +1,7 @@
 package net.itsrileynj.fantasyfeudalismmobs;
 
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.sounds.SoundEvent;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
@@ -27,7 +28,19 @@ public final class Leviathans {
             FantasyFeudalismMobs.ITEMS.register("leviathan_spawn_egg",
                     () -> new DeferredSpawnEggItem(ENTITY, 0x233044, 0xA6A0AB, new Item.Properties()));
 
+    public static final int SCREECH_RANGE = 128;
+    public static final DeferredHolder<SoundEvent, SoundEvent> SCREECH = sound("screech", SCREECH_RANGE);
+    public static final DeferredHolder<SoundEvent, SoundEvent> GROWL = sound("growl", 48);
+    public static final DeferredHolder<SoundEvent, SoundEvent> CHARGE = sound("charge", 48);
+    public static final DeferredHolder<SoundEvent, SoundEvent> BITE = sound("bite", 24);
+
     private Leviathans() {}
+
+    private static DeferredHolder<SoundEvent, SoundEvent> sound(String name, int range) {
+        String path = "entity.leviathan." + name;
+        return FantasyFeudalismMobs.SOUNDS.register(path, () -> SoundEvent.createFixedRangeEvent(
+                ResourceLocation.fromNamespaceAndPath(FantasyFeudalismMobs.MOD_ID, path), range));
+    }
 
     static void register(IEventBus bus) {
         bus.addListener((EntityAttributeCreationEvent event) -> event.put(ENTITY.get(), Leviathan.attributes().build()));
