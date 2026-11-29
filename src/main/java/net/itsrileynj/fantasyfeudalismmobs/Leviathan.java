@@ -39,6 +39,7 @@ public final class Leviathan extends WaterAnimal implements Enemy {
     private static final int BITE_EXIT_TICKS = 9;
     private static final double ORBIT_RADIUS = 20;
     private static final double CRUISE_SPEED = .17;
+    private static final float SWIM_STROKE_RATE_SCALE = .90F;
     private static final int MIN_HUNT_WATER_DEPTH = 6;
     private static final int PREFERRED_WATER_DEPTH = 24;
     private static final int PREFERRED_SUBMERGENCE = 18;
@@ -212,7 +213,7 @@ public final class Leviathan extends WaterAnimal implements Enemy {
 
         swimStrokeSpeed = Mth.lerp(.32F, swimStrokeSpeed, .09F + .30F * Mth.clamp(swimSpeed, 0F, 1.3F));
         previousSwimStroke = swimStroke;
-        swimStroke += swimStrokeSpeed;
+        swimStroke += swimStrokeSpeed * SWIM_STROKE_RATE_SCALE;
         if (swimStroke >= Mth.TWO_PI) {
             swimStroke -= Mth.TWO_PI;
             previousSwimStroke -= Mth.TWO_PI;
