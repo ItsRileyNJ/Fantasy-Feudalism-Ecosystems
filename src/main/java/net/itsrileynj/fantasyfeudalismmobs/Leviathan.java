@@ -109,8 +109,8 @@ public final class Leviathan extends WaterAnimal implements Enemy {
     }
 
     public static AttributeSupplier.Builder attributes() {
-        return Mob.createMobAttributes().add(Attributes.MAX_HEALTH, 80)
-                .add(Attributes.ATTACK_DAMAGE, 12).add(Attributes.KNOCKBACK_RESISTANCE, .8)
+        return Mob.createMobAttributes().add(Attributes.MAX_HEALTH, 240)
+                .add(Attributes.ATTACK_DAMAGE, 16.8).add(Attributes.KNOCKBACK_RESISTANCE, .8)
                 .add(Attributes.FOLLOW_RANGE, 44);
     }
 

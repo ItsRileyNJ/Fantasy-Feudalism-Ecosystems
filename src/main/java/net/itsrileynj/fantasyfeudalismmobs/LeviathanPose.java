@@ -8,7 +8,7 @@ import org.joml.Vector3f;
 public final class LeviathanPose {
     public static final float SCALE = 3F;
     public static final float BODY_ORIGIN_Y = 18F;
-    private static final float MAX_TAIL_ROLL = 60F * Mth.DEG_TO_RAD;
+    private static final float MAX_TAIL_ROLL = 72F * Mth.DEG_TO_RAD;
     private static final float WANDER_SWAY_YAW = 4F * Mth.DEG_TO_RAD;
     private static final float WANDER_SWAY_ROLL = 2.5F * Mth.DEG_TO_RAD;
 

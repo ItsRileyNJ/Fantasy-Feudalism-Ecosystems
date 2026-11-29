@@ -22,6 +22,7 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.entity.MobSpawnType;
 import net.minecraft.world.entity.SpawnPlacements;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.projectile.Arrow;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
@@ -128,6 +129,10 @@ public final class LeviathanTests {
         Vec3 playerPos = h.absoluteVec(new Vec3(29.5, 4, 19.5));
         player.teleportTo(playerPos.x, playerPos.y, playerPos.z);
         var fish = h.spawn(Leviathans.ENTITY.get(), 10, 4, 19);
+        h.assertTrue(fish.getHealth() == 240F && fish.getMaxHealth() == 240F,
+                "The Leviathan spawns with 120 hearts");
+        h.assertTrue(Math.abs(fish.getAttributeBaseValue(Attributes.ATTACK_DAMAGE) - 16.8) < .001,
+                "The Leviathan has 16.8 base bite damage");
         var seen = new HuntObservation();
         h.succeedWhen(() -> {
             if (fish.getTarget() == player) seen.acquired = true;
