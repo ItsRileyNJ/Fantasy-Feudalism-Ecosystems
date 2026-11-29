@@ -45,7 +45,8 @@
     "MercenaryKitingMixin",
     "MercenaryMenuMixin",
     "ZombieAttackGoalMixin",
-    "BarkStrippingMixin"
+    "BarkStrippingMixin",
+    "LeviathanSpawnEggMixin"
   ],
   "client": [
     "WolfModelMixin",

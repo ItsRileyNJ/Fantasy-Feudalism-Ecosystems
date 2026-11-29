@@ -10,8 +10,10 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.common.DeferredSpawnEggItem;
+import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.EntityAttributeCreationEvent;
 import net.neoforged.neoforge.event.entity.RegisterSpawnPlacementsEvent;
+import net.neoforged.neoforge.event.entity.living.FinalizeSpawnEvent;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredItem;
 
@@ -32,7 +34,17 @@ public final class Leviathans {
         bus.addListener((RegisterSpawnPlacementsEvent event) -> event.register(ENTITY.get(), SpawnPlacementTypes.IN_WATER,
                 Heightmap.Types.OCEAN_FLOOR, (type, level, reason, pos, random) ->
                         level.getDifficulty() != Difficulty.PEACEFUL
-                                && reason != MobSpawnType.NATURAL && reason != MobSpawnType.CHUNK_GENERATION,
+                                && isManualSpawn(reason),
                 RegisterSpawnPlacementsEvent.Operation.REPLACE));
+        NeoForge.EVENT_BUS.addListener((FinalizeSpawnEvent event) -> {
+            if (event.getEntity() instanceof Leviathan && !isManualSpawn(event.getSpawnType())) {
+                event.setSpawnCancelled(true);
+            }
+        });
+        NeoForge.EVENT_BUS.register(LeviathanWorldSpawns.class);
+    }
+
+    private static boolean isManualSpawn(MobSpawnType reason) {
+        return reason == MobSpawnType.SPAWN_EGG || reason == MobSpawnType.COMMAND;
     }
 }

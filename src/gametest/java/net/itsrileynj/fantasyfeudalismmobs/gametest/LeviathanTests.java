@@ -4,8 +4,10 @@ import com.mojang.authlib.GameProfile;
 import io.netty.channel.embedded.EmbeddedChannel;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.List;
 import java.util.UUID;
 import net.itsrileynj.fantasyfeudalismmobs.FantasyFeudalismMobs;
+import net.itsrileynj.fantasyfeudalismmobs.FeudalConfig;
 import net.itsrileynj.fantasyfeudalismmobs.Leviathan;
 import net.itsrileynj.fantasyfeudalismmobs.Leviathans;
 import net.minecraft.core.BlockPos;
@@ -13,7 +15,10 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.gametest.framework.AfterBatch;
+import net.minecraft.gametest.framework.BeforeBatch;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.Connection;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -25,9 +30,18 @@ import net.minecraft.world.entity.MobSpawnType;
 import net.minecraft.world.entity.SpawnPlacements;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.projectile.Arrow;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.biome.Biome;
+import net.minecraft.world.level.biome.Biomes;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.EventHooks;
+import net.neoforged.neoforge.event.level.ChunkEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import net.neoforged.neoforge.network.registration.NetworkRegistry;
@@ -36,7 +50,7 @@ import net.neoforged.neoforge.network.registration.NetworkRegistry;
 @PrefixGameTestTemplate(false)
 public final class LeviathanTests {
     @GameTest(template = "test_empty")
-    public static void leviathanRequiresManualSpawning(GameTestHelper h) {
+    public static void leviathanStaysOffVanillaSpawnLists(GameTestHelper h) {
         var level = h.getLevel();
         var type = Leviathans.ENTITY.get();
         var pos = h.absolutePos(BlockPos.ZERO);
@@ -45,6 +59,9 @@ public final class LeviathanTests {
                 "Natural Leviathan spawns must be rejected");
         h.assertFalse(SpawnPlacements.checkSpawnRules(type, level, MobSpawnType.CHUNK_GENERATION, pos, random),
                 "Chunk generation must not spawn Leviathans");
+        var spawnerMob = type.create(level);
+        EventHooks.finalizeMobSpawn(spawnerMob, level, level.getCurrentDifficultyAt(pos), MobSpawnType.SPAWNER, null);
+        h.assertTrue(spawnerMob.isSpawnCancelled(), "Spawner-based Leviathan creation must be rejected");
         h.assertTrue(SpawnPlacements.checkSpawnRules(type, level, MobSpawnType.SPAWN_EGG, pos, random)
                         && SpawnPlacements.checkSpawnRules(type, level, MobSpawnType.COMMAND, pos, random),
                 "Spawn eggs and summon commands remain available");
@@ -54,6 +71,105 @@ public final class LeviathanTests {
                     "Biome monster spawn lists must not include Leviathans");
         }
         h.succeed();
+    }
+
+    @GameTest(template = "test_empty")
+    public static void leviathanCreativeEggPersistenceCanBeDisabled(GameTestHelper h) {
+        var type = Leviathans.ENTITY.get();
+        var level = h.getLevel();
+        var egg = Leviathans.EGG.get().getDefaultInstance();
+        var position = h.absolutePos(new BlockPos(8, 4, 8));
+        var creative = h.makeMockPlayer(GameType.CREATIVE);
+        var survival = h.makeMockPlayer(GameType.SURVIVAL);
+        var config = FeudalConfig.CREATIVE_LEVIATHANS_PERSIST;
+        h.assertTrue(config.getDefault(), "Creative persistence is enabled by default");
+        boolean initial = config.get();
+        try {
+            config.set(true);
+            var creativeSpawn = type.spawn(level, egg, creative, position, MobSpawnType.SPAWN_EGG, false, false);
+            var ordinary = type.spawn(level, egg, survival, position.east(3), MobSpawnType.SPAWN_EGG, false, false);
+            h.assertTrue(creativeSpawn != null && creativeSpawn.requiresCustomPersistence(),
+                    "A creative spawn egg marks the Leviathan as persistent");
+            h.assertTrue(ordinary != null && !ordinary.requiresCustomPersistence(),
+                    "A survival spawn egg does not grant creative persistence");
+            var restored = type.create(level);
+            restored.load(creativeSpawn.saveWithoutId(new CompoundTag()));
+            h.assertTrue(restored.requiresCustomPersistence(),
+                    "Creative spawning is remembered when the entity is saved and loaded");
+            config.set(false);
+            h.assertFalse(restored.requiresCustomPersistence(),
+                    "Disabling the setting removes creative despawn protection");
+        } finally {
+            config.set(initial);
+        }
+        h.succeed();
+    }
+
+    @GameTest(template = "test_empty", batch = "leviathan_world_spawns")
+    public static void leviathanWorldSpawnsAreLimitedToOnePerDeepOceanBiome(GameTestHelper h) {
+        var level = h.getLevel();
+        var firstPos = new ChunkPos(h.absolutePos(new BlockPos(12, 4, 12)));
+        var secondPos = new ChunkPos(firstPos.x + 1, firstPos.z);
+        var otherBiomePos = new ChunkPos(firstPos.x + 2, firstPos.z);
+        var shallowOceanPos = new ChunkPos(firstPos.x, firstPos.z + 1);
+        var first = oceanTestChunk(level, firstPos, Biomes.DEEP_OCEAN);
+        var second = oceanTestChunk(level, secondPos, Biomes.DEEP_OCEAN);
+        var other = oceanTestChunk(level, otherBiomePos, Biomes.DEEP_COLD_OCEAN);
+        var shallow = oceanTestChunk(level, shallowOceanPos, Biomes.OCEAN);
+
+        NeoForge.EVENT_BUS.post(new ChunkEvent.Load(first, false));
+        NeoForge.EVENT_BUS.post(new ChunkEvent.Load(shallow, true));
+        h.startSequence()
+                .thenIdle(2)
+                .thenExecute(() -> {
+                    h.assertTrue(inChunk(level, firstPos).isEmpty(), "Old ocean chunks do not spawn Leviathans");
+                    h.assertTrue(inChunk(level, shallowOceanPos).isEmpty(), "Regular ocean biomes never spawn Leviathans");
+                    NeoForge.EVENT_BUS.post(new ChunkEvent.Load(first, true));
+                })
+                .thenIdle(2)
+                .thenExecute(() -> {
+                    var spawns = inChunk(level, firstPos);
+                    h.assertTrue(spawns.size() == 1 && spawns.getFirst().isPersistenceRequired(),
+                            "A newly generated deep ocean spawns one persistent Leviathan");
+                    spawns.getFirst().discard();
+                    NeoForge.EVENT_BUS.post(new ChunkEvent.Load(second, true));
+                    NeoForge.EVENT_BUS.post(new ChunkEvent.Load(other, true));
+                })
+                .thenIdle(2)
+                .thenExecute(() -> {
+                    h.assertTrue(inChunk(level, secondPos).isEmpty(), "Death or removal does not release a biome's spawn slot");
+                    h.assertTrue(inChunk(level, otherBiomePos).size() == 1, "A distinct deep-ocean biome has its own spawn slot");
+                })
+                .thenSucceed();
+    }
+
+    @BeforeBatch(batch = "leviathan_world_spawns")
+    public static void enableWorldSpawns(ServerLevel level) {
+        level.getGameRules().getRule(GameRules.RULE_DOMOBSPAWNING).set(true, level.getServer());
+    }
+
+    @AfterBatch(batch = "leviathan_world_spawns")
+    public static void disableWorldSpawns(ServerLevel level) {
+        level.getGameRules().getRule(GameRules.RULE_DOMOBSPAWNING).set(false, level.getServer());
+    }
+
+    private static LevelChunk oceanTestChunk(ServerLevel level, ChunkPos pos, ResourceKey<Biome> biomeKey) {
+        var chunk = level.getChunk(pos.x, pos.z);
+        var biome = level.registryAccess().registryOrThrow(Registries.BIOME).getHolderOrThrow(biomeKey);
+        chunk.fillBiomesFromNoise((x, y, z, sampler) -> biome, level.getChunkSource().randomState().sampler());
+        for (int x = pos.getMinBlockX(); x <= pos.getMaxBlockX(); x++) {
+            for (int z = pos.getMinBlockZ(); z <= pos.getMaxBlockZ(); z++) {
+                for (int y = 90; y < 118; y++) {
+                    level.setBlock(new BlockPos(x, y, z), Blocks.WATER.defaultBlockState(), 18);
+                }
+            }
+        }
+        return chunk;
+    }
+
+    private static List<Leviathan> inChunk(ServerLevel level, ChunkPos pos) {
+        return level.getEntitiesOfClass(Leviathan.class, new AABB(pos.getMinBlockX(), 90, pos.getMinBlockZ(),
+                pos.getMaxBlockX() + 1, 118, pos.getMaxBlockZ() + 1));
     }
 
     @GameTest(template = "test_empty", timeoutTicks = 100)

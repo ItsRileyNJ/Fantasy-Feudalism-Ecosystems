@@ -1,6 +1,7 @@
 package net.itsrileynj.fantasyfeudalismmobs;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
@@ -62,6 +63,7 @@ public final class Leviathan extends WaterAnimal implements Enemy {
             SynchedEntityData.defineId(Leviathan.class, EntityDataSerializers.BOOLEAN);
 
     private final LeviathanHitboxes hitboxes = new LeviathanHitboxes(this);
+    private boolean creativeSpawn;
     private int phaseTicks;
     private int circleDuration = CIRCLE_TICKS;
     private int scanDelay;
@@ -116,6 +118,27 @@ public final class Leviathan extends WaterAnimal implements Enemy {
         };
         setId(ENTITY_COUNTER.getAndAdd(getParts().length + 1) + 1);
         hitboxes.update(false);
+    }
+
+    public void markCreativeSpawn() {
+        creativeSpawn = true;
+    }
+
+    @Override
+    public boolean requiresCustomPersistence() {
+        return super.requiresCustomPersistence() || (creativeSpawn && FeudalConfig.CREATIVE_LEVIATHANS_PERSIST.get());
+    }
+
+    @Override
+    public void addAdditionalSaveData(CompoundTag tag) {
+        super.addAdditionalSaveData(tag);
+        tag.putBoolean("CreativeSpawn", creativeSpawn);
+    }
+
+    @Override
+    public void readAdditionalSaveData(CompoundTag tag) {
+        super.readAdditionalSaveData(tag);
+        creativeSpawn = tag.getBoolean("CreativeSpawn");
     }
 
     public static AttributeSupplier.Builder attributes() {
