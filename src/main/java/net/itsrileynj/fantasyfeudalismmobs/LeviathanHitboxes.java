@@ -39,12 +39,12 @@ final class LeviathanHitboxes {
             new Box(-.18F, -.33F, -.22F, .18F, .33F, 6)
     };
     private static final Box[] PECTORAL = {
-            new Box(0, -.5F, 0, 8, .5F, 9),
+            new Box(-.55F, -.5F, -.45F, 8, .5F, 9),
             new Box(5, -.5F, 5, 13, .5F, 15)
     };
     private static final Box[] FLUKE = {
-            new Box(0, -.5F, 0, 10, .5F, 11),
-            new Box(2, -.5F, 11, 10, .5F, 22)
+            new Box(0, -.5F, 0, 10, .5F, LeviathanPose.FLUKE_SECTION_LENGTH),
+            new Box(2, -.5F, 0, 10, .5F, LeviathanPose.FLUKE_SECTION_LENGTH)
     };
 
     private final Leviathan fish;
@@ -103,12 +103,14 @@ final class LeviathanHitboxes {
         int part = 3 + SPINE.length;
         for (float side = -1F; side <= 1F; side += 2F) {
             LeviathanPose.finAngles(fish, side, 1F, angles);
-            branch.set(body).translate(side * 4F, -1.4F, -8F).rotateZYX(angles.z, angles.y, angles.x);
+            branch.set(body).translate(side * LeviathanPose.PECTORAL_HINGE_X, -1.4F, -8F).rotateZYX(angles.z, angles.y, angles.x);
             for (Box box : PECTORAL) place(part++, branch, box, side);
 
             LeviathanPose.flukeAngles(fish, side, 1F, angles);
             branch.set(spine).translate(0F, 0F, 5.85F).rotateZYX(angles.z, angles.y, angles.x);
-            for (Box box : FLUKE) place(part++, branch, box, side);
+            place(part++, branch, FLUKE[0], side);
+            branch.translate(0F, 0F, LeviathanPose.FLUKE_SECTION_LENGTH).rotateX(LeviathanPose.flukeTipPitch(fish, side, 1F));
+            place(part++, branch, FLUKE[1], side);
         }
     }
 

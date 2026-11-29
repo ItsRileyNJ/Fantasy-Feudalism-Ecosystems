@@ -8,6 +8,8 @@ import org.joml.Vector3f;
 public final class LeviathanPose {
     public static final float SCALE = 3F;
     public static final float BODY_ORIGIN_Y = 18F;
+    public static final float PECTORAL_HINGE_X = 3.65F;
+    public static final int FLUKE_SECTION_LENGTH = 11;
     private static final float MAX_TAIL_ROLL = 72F * Mth.DEG_TO_RAD;
     private static final float WANDER_SWAY_YAW = 4F * Mth.DEG_TO_RAD;
     private static final float WANDER_SWAY_ROLL = 2.5F * Mth.DEG_TO_RAD;
@@ -53,6 +55,7 @@ public final class LeviathanPose {
         float curl = -fish.swimCurve(0, partialTick);
         float turn = tailTurn(fish, partialTick);
         float roll = Math.copySign(MAX_TAIL_ROLL * rollWeight(turn), turn);
+        float tailStrokeBoost = straightStrokeBoost(turn);
         float totalBend = 0F;
         for (int index = 0; index < SPINE.size(); index++) {
             Joint joint = SPINE.get(index);
@@ -61,7 +64,9 @@ public final class LeviathanPose {
             float strength = amplitude * joint.stroke() * (1F - .72F * Math.abs(curve));
             float pushOff = tailPushOff(pushOffAge - index * .34F) * joint.stroke();
             // Pitch drives the horizontal flukes. Yaw carries the turn down the spine.
-            float pitch = joint.restPitch() + Mth.sin(wave) * strength * .65F + pushOff * .20F;
+            float strokePitch = Mth.sin(wave) * strength * .65F;
+            if (index >= 2) strokePitch *= tailStrokeBoost;
+            float pitch = joint.restPitch() + strokePitch + pushOff * .20F;
             float yaw = curve * joint.turn();
             angles[index].set(pitch, yaw, roll * joint.rollShare());
             totalBend += Math.abs(yaw);
@@ -88,14 +93,33 @@ public final class LeviathanPose {
 
     public static void flukeAngles(Leviathan fish, float side, float partialTick, Vector3f angles) {
         float drag = fish.flukeDrag(side, partialTick);
-        float stroke = fish.swimStroke(partialTick);
+        float wave = flukeWave(fish, side, partialTick);
+        float turn = tailTurn(fish, partialTick);
         float amplitude = fish.swimAmplitude(partialTick);
         float pushOffAge = fish.pushOffTick() - 1F + partialTick;
         float pushOff = tailPushOff(pushOffAge - SPINE.size() * .34F) * .19F;
         float sharedRoll = .24F * (fish.flukeDrag(1F, partialTick) - fish.flukeDrag(-1F, partialTick));
-        float pitch = -.215F + .43F * drag + Mth.sin(stroke - 4F + .45F * side) * amplitude * .6F + pushOff;
-        float roll = side * .48F * drag - sharedRoll * rollWeight(tailTurn(fish, partialTick));
+        float strokePitch = Mth.sin(wave) * amplitude * .6F * straightStrokeBoost(turn);
+        float pitch = -.215F + .43F * drag + strokePitch + pushOff;
+        float roll = side * .48F * drag - sharedRoll * rollWeight(turn);
         angles.set(pitch, -side * .10F, roll);
+    }
+
+    public static float flukeTipPitch(Leviathan fish, float side, float partialTick) {
+        float wave = flukeWave(fish, side, partialTick);
+        float turn = tailTurn(fish, partialTick);
+        // The inner blade starts the stroke. Its tip trails the kick and
+        // unloads just after the blade reverses direction.
+        float flex = -Mth.cos(wave - .48F) * fish.swimAmplitude(partialTick) * 1.05F;
+        return flex * (1F - .65F * Math.abs(turn));
+    }
+
+    private static float flukeWave(Leviathan fish, float side, float partialTick) {
+        return fish.swimStroke(partialTick) - 4F + .45F * side;
+    }
+
+    private static float straightStrokeBoost(float turn) {
+        return 1F + .15F * (1F - Mth.clamp(Math.abs(turn) / .24F, 0F, 1F));
     }
 
     private static float tailTurn(Leviathan fish, float partialTick) {

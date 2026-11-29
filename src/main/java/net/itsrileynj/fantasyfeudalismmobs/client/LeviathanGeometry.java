@@ -56,8 +56,8 @@ final class LeviathanGeometry {
         var tailRearLink = spine[7];
         var tailTip = spine[8];
         var tailTipLink = spine[9];
-        var rightFin = body.addOrReplaceChild("rightFin", CubeListBuilder.create(), PartPose.offset(4F, -1.4F, -8F));
-        var leftFin = body.addOrReplaceChild("leftFin", CubeListBuilder.create(), PartPose.offset(-4F, -1.4F, -8F));
+        var rightFin = body.addOrReplaceChild("rightFin", CubeListBuilder.create(), PartPose.offset(LeviathanPose.PECTORAL_HINGE_X, -1.4F, -8F));
+        var leftFin = body.addOrReplaceChild("leftFin", CubeListBuilder.create(), PartPose.offset(-LeviathanPose.PECTORAL_HINGE_X, -1.4F, -8F));
         // Overlap the short sections across each hinge so they stay joined in a bend.
         cube(shoulder, "shoulder_skin", 0, 0, -2F, -5F, -.9F, 4F, 6F, 6.65F, PartPose.ZERO);
         cube(shoulder, "right_shoulder", 0, 64, 2F, -3F, -.55F, 1F, 2F, 6.2F, PartPose.ZERO);
@@ -127,6 +127,9 @@ final class LeviathanGeometry {
         tentacle(jaw, "rightVentral", 1F, 416);
         headTentacle(body, "leftHeadTentacle", -1F, 384);
         headTentacle(body, "rightHeadTentacle", 1F, 416);
+        // The solid roots overlap the body and reach the first opaque area of the fin web.
+        cube(leftFin, "pectoral_root", 256, 64, -1.25F, -.28F, -.45F, 1.80F, .56F, 6.45F, PartPose.ZERO);
+        cube(rightFin, "pectoral_root", 256, 64, -.55F, -.28F, -.45F, 1.80F, .56F, 6.45F, PartPose.ZERO);
         leftFin.addOrReplaceChild("pectoral_web", CubeListBuilder.create()
                 .texOffs(64, 0).addBox(-13F, 0F, 0F, 13F, 0F, 15F, Set.of(Direction.UP, Direction.DOWN)),
                 PartPose.ZERO);
@@ -157,15 +160,23 @@ final class LeviathanGeometry {
         tailRibbons(tailRearLink, 384, 448, 384, 480, 4F, .65F);
         tailRibbons(tailTip, 384, 128, 448, 128, 7F, .55F);
         tailRibbons(tailTipLink, 448, 448, 448, 480, 6F, .29F);
-        tailTipLink.addOrReplaceChild("left_fluke", CubeListBuilder.create()
-                .texOffs(10, 416).addBox(-10F, 0F, 0F, 10F, 0F, 22F, Set.of(Direction.UP, Direction.DOWN)),
-                PartPose.offsetAndRotation(0F, 0F, 5.85F, -.215F, 0F, 0F));
-        tailTipLink.addOrReplaceChild("right_fluke", CubeListBuilder.create()
-                .texOffs(74, 416).addBox(0F, 0F, 0F, 10F, 0F, 22F, Set.of(Direction.UP, Direction.DOWN)),
-                PartPose.offsetAndRotation(0F, 0F, 5.85F, -.215F, 0F, 0F));
+        fluke(tailTipLink, "left_fluke", -10F, 10);
+        fluke(tailTipLink, "right_fluke", 0F, 74);
         body.addOrReplaceChild("throat", CubeListBuilder.create()
                 .texOffs(0, 160).addBox(-2F, -2F, -14.02F, 4F, 4F, 0F, Set.of(Direction.NORTH)), PartPose.ZERO);
         return LayerDefinition.create(mesh, 512, 512);
+    }
+
+    private static void fluke(PartDefinition tailTip, String name, float x, int u) {
+        int length = LeviathanPose.FLUKE_SECTION_LENGTH;
+        var faces = Set.of(Direction.UP, Direction.DOWN);
+        // Preserve the original UVs while splitting the blade at the flex joint.
+        var blade = tailTip.addOrReplaceChild(name, CubeListBuilder.create()
+                .texOffs(u + length, 416 + length).addBox(x, 0F, 0F, 10F, 0F, length, faces),
+                PartPose.offsetAndRotation(0F, 0F, 5.85F, -.215F, 0F, 0F));
+        blade.addOrReplaceChild("flex_tip", CubeListBuilder.create()
+                .texOffs(u + length, 416).addBox(x, 0F, 0F, 10F, 0F, length, faces),
+                PartPose.offset(0F, 0F, length));
     }
 
     private static void tentacle(PartDefinition jaw, String name, float side, int v) {

@@ -27,6 +27,8 @@ final class LeviathanModel extends HierarchicalModel<Leviathan> {
     private final ModelPart[] ventralRibbons;
     private final ModelPart leftFluke;
     private final ModelPart rightFluke;
+    private final ModelPart leftFlukeTip;
+    private final ModelPart rightFlukeTip;
     private final ModelPart leftFin;
     private final ModelPart rightFin;
     private final ModelPart[] leftTentacle;
@@ -55,6 +57,8 @@ final class LeviathanModel extends HierarchicalModel<Leviathan> {
         }
         leftFluke = spine[spine.length - 1].getChild("left_fluke");
         rightFluke = spine[spine.length - 1].getChild("right_fluke");
+        leftFlukeTip = leftFluke.getChild("flex_tip");
+        rightFlukeTip = rightFluke.getChild("flex_tip");
         leftFin = body.getChild("leftFin");
         rightFin = body.getChild("rightFin");
         leftTentacle = tentacleChain(jaw.getChild("leftVentral"));
@@ -101,6 +105,8 @@ final class LeviathanModel extends HierarchicalModel<Leviathan> {
         applyAngles(leftFluke, finAngles);
         LeviathanPose.flukeAngles(fish, 1F, partialTick, finAngles);
         applyAngles(rightFluke, finAngles);
+        leftFlukeTip.xRot = LeviathanPose.flukeTipPitch(fish, -1F, partialTick);
+        rightFlukeTip.xRot = LeviathanPose.flukeTipPitch(fish, 1F, partialTick);
         LeviathanPose.finAngles(fish, -1F, partialTick, finAngles);
         applyAngles(leftFin, finAngles);
         LeviathanPose.finAngles(fish, 1F, partialTick, finAngles);
