@@ -1,6 +1,7 @@
 package net.itsrileynj.fantasyfeudalismmobs.client;
 
 import java.util.Set;
+import net.itsrileynj.fantasyfeudalismmobs.LeviathanPose;
 import net.minecraft.core.Direction;
 import net.minecraft.client.model.geom.PartPose;
 import net.minecraft.client.model.geom.builders.CubeListBuilder;
@@ -14,23 +15,27 @@ final class LeviathanGeometry {
 
     static LayerDefinition layer() {
         var mesh = new MeshDefinition();
-        var body = mesh.getRoot().addOrReplaceChild("body", CubeListBuilder.create(), PartPose.offset(0, 18, 0));
+        var body = mesh.getRoot().addOrReplaceChild("body", CubeListBuilder.create(), PartPose.offset(0, LeviathanPose.BODY_ORIGIN_Y, 0));
         var upperJaw = body.addOrReplaceChild("upperJaw", CubeListBuilder.create(), PartPose.offset(0F, -2F, -13F));
         var jaw = body.addOrReplaceChild("jaw", CubeListBuilder.create(), PartPose.offset(0F, -1F, -13F));
-        var shoulder = body.addOrReplaceChild("shoulder", CubeListBuilder.create(), PartPose.offset(0F, 0F, -1F));
-        var trunk = shoulder.addOrReplaceChild("trunk", CubeListBuilder.create(), PartPose.offset(0F, 0F, 5F));
-        var tail = trunk.addOrReplaceChild("tail", CubeListBuilder.create(),
-                PartPose.offsetAndRotation(0F, -2F, 5F, -.045F, 0F, 0F));
-        var tailLink = tail.addOrReplaceChild("tailLink", CubeListBuilder.create(), PartPose.offset(0F, 0F, 6F));
-        var tailMid = tailLink.addOrReplaceChild("tailMid", CubeListBuilder.create(),
-                PartPose.offsetAndRotation(0F, 0F, 2F, .035F, 0F, 0F));
-        var tailMidLink = tailMid.addOrReplaceChild("tailMidLink", CubeListBuilder.create(), PartPose.offset(0F, 0F, 7F));
-        var tailRear = tailMidLink.addOrReplaceChild("tailRear", CubeListBuilder.create(),
-                PartPose.offsetAndRotation(0F, 0F, 3F, .1F, 0F, 0F));
-        var tailRearLink = tailRear.addOrReplaceChild("tailRearLink", CubeListBuilder.create(), PartPose.offset(0F, 0F, 7F));
-        var tailTip = tailRearLink.addOrReplaceChild("tailTip", CubeListBuilder.create(),
-                PartPose.offsetAndRotation(0F, 0F, 3F, .125F, 0F, 0F));
-        var tailTipLink = tailTip.addOrReplaceChild("tailTipLink", CubeListBuilder.create(), PartPose.offset(0F, 0F, 6F));
+        var spine = new PartDefinition[LeviathanPose.SPINE.size()];
+        PartDefinition parent = body;
+        for (int i = 0; i < spine.length; i++) {
+            var joint = LeviathanPose.SPINE.get(i);
+            parent = parent.addOrReplaceChild(joint.name(), CubeListBuilder.create(),
+                    PartPose.offsetAndRotation(0F, joint.y(), joint.z(), joint.restPitch(), 0F, 0F));
+            spine[i] = parent;
+        }
+        var shoulder = spine[0];
+        var trunk = spine[1];
+        var tail = spine[2];
+        var tailLink = spine[3];
+        var tailMid = spine[4];
+        var tailMidLink = spine[5];
+        var tailRear = spine[6];
+        var tailRearLink = spine[7];
+        var tailTip = spine[8];
+        var tailTipLink = spine[9];
         var rightFin = body.addOrReplaceChild("rightFin", CubeListBuilder.create(), PartPose.offset(4F, -1.4F, -8F));
         var leftFin = body.addOrReplaceChild("leftFin", CubeListBuilder.create(), PartPose.offset(-4F, -1.4F, -8F));
         // Overlap the short sections across each hinge so they stay joined in a bend.

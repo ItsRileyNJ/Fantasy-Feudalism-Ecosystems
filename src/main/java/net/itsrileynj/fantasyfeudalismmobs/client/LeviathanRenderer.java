@@ -3,6 +3,7 @@ package net.itsrileynj.fantasyfeudalismmobs.client;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.itsrileynj.fantasyfeudalismmobs.FantasyFeudalismMobs;
 import net.itsrileynj.fantasyfeudalismmobs.Leviathan;
+import net.itsrileynj.fantasyfeudalismmobs.LeviathanPose;
 import net.itsrileynj.fantasyfeudalismmobs.Leviathans;
 import net.minecraft.client.model.geom.ModelLayerLocation;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
@@ -31,6 +32,6 @@ final class LeviathanRenderer extends MobRenderer<Leviathan, LeviathanModel> {
 
     @Override
     protected void scale(Leviathan fish, PoseStack pose, float partialTick) {
-        pose.scale(3F, 3F, 3F);
+        pose.scale(LeviathanPose.SCALE, LeviathanPose.SCALE, LeviathanPose.SCALE);
     }
 }

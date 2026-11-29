@@ -2,6 +2,8 @@ package net.itsrileynj.fantasyfeudalismmobs.gametest;
 
 import com.mojang.authlib.GameProfile;
 import io.netty.channel.embedded.EmbeddedChannel;
+import java.util.Arrays;
+import java.util.Comparator;
 import java.util.UUID;
 import net.itsrileynj.fantasyfeudalismmobs.FantasyFeudalismMobs;
 import net.itsrileynj.fantasyfeudalismmobs.Leviathan;
@@ -16,9 +18,11 @@ import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.CommonListenerCookie;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.entity.MobSpawnType;
 import net.minecraft.world.entity.SpawnPlacements;
+import net.minecraft.world.entity.projectile.Arrow;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
@@ -50,7 +54,46 @@ public final class LeviathanTests {
         h.succeed();
     }
 
-    @GameTest(template = "test_empty", batch = "leviathan_hunt", timeoutTicks = 380)
+    @GameTest(template = "test_empty", timeoutTicks = 100)
+    public static void leviathanDivesWhenSpawnedAtWaterSurface(GameTestHelper h) {
+        for (int x = 3; x <= 21; x++) for (int z = 3; z <= 21; z++) {
+            h.setBlock(x, 1, z, Blocks.STONE);
+            for (int y = 2; y <= 7; y++) h.setBlock(x, y, z, Blocks.WATER);
+        }
+        var fish = h.spawn(Leviathans.ENTITY.get(), 12, 8, 12);
+        Vec3 spawn = fish.position();
+        h.succeedWhen(() -> {
+            h.assertTrue(fish.isInWater() && fish.getY() < spawn.y - 2.15,
+                    "A Leviathan spawned above the surface dives into the water");
+            h.assertTrue(fish.position().subtract(spawn).horizontalDistance() > .5,
+                    "The Leviathan resumes swimming after diving");
+        });
+    }
+
+    @GameTest(template = "test_empty", timeoutTicks = 40)
+    public static void leviathanTailCanBeHitBeyondItsCenter(GameTestHelper h) {
+        var fish = h.spawn(Leviathans.ENTITY.get(), 19, 6, 19);
+        fish.setNoAi(true);
+        fish.setNoGravity(true);
+        fish.moveTo(fish.getX(), fish.getY(), fish.getZ(), 0F, 0F);
+        h.runAfterDelay(2, () -> {
+            var tail = Arrays.stream(fish.getParts()).max(Comparator.comparingDouble(fish::distanceToSqr)).orElseThrow();
+            Vec3 target = tail.getBoundingBox().getCenter();
+            h.assertTrue(target.z < fish.getZ() - 8 && !fish.getBoundingBox().contains(target),
+                    "The tail hitbox follows the fish's heading and extends beyond the center");
+            h.assertTrue(h.getLevel().getEntityOrPart(tail.getId()) == tail,
+                    "Tail hits can be resolved by the server");
+            var arrow = new Arrow(EntityType.ARROW, h.getLevel());
+            arrow.setPos(target.add(-2, 0, 0));
+            arrow.setNoGravity(true);
+            arrow.setDeltaMovement(2.5, 0, 0);
+            h.getLevel().addFreshEntity(arrow);
+            h.succeedWhen(() -> h.assertTrue(fish.getHealth() < fish.getMaxHealth(),
+                    "An arrow hitting the tail damages the Leviathan"));
+        });
+    }
+
+    @GameTest(template = "test_empty", batch = "leviathan_hunt", timeoutTicks = 520)
     public static void leviathanHuntPausesLungesBitesAndStartsAgain(GameTestHelper h) {
         for (int x = 1; x < 39; x++) for (int z = 1; z < 39; z++) {
             h.setBlock(x, 1, z, Blocks.STONE);
@@ -102,7 +145,20 @@ public final class LeviathanTests {
                 }
                 seen.maximumLungeSpeed = Math.max(seen.maximumLungeSpeed, fish.getDeltaMovement().length());
             }
-            if (fish.huntPhase() == Leviathan.SNAP) seen.bit = true;
+            if (fish.huntPhase() == Leviathan.SNAP) {
+                if (!seen.bit) {
+                    seen.bit = true;
+                    seen.biteHeading = fish.getDeltaMovement().multiply(1, 0, 1).normalize();
+                    seen.biteTarget = player.position();
+                } else {
+                    double advance = fish.position().subtract(seen.lastPosition).dot(seen.biteHeading);
+                    if (seen.exitTicks++ < 5) seen.minimumExitAdvance = Math.min(seen.minimumExitAdvance, advance);
+                    double clearance = fish.position().subtract(seen.biteTarget).dot(seen.biteHeading);
+                    seen.biteClearance = Math.max(seen.biteClearance, clearance);
+                }
+            }
+            if (seen.bit && !seen.secondStare && fish.huntPhase() == Leviathan.CIRCLE) seen.recoveryCircleTicks++;
+            seen.lastPosition = fish.position();
             h.assertTrue(seen.acquired && seen.secondStare,
                     "The fish should find a submerged player, bite, then begin a second hunt. Phase "
                             + fish.huntPhase() + ", acquired " + seen.acquired + ", stare ticks " + seen.stareTicks
@@ -115,6 +171,10 @@ public final class LeviathanTests {
             h.assertTrue(seen.maximumLungeSpeed > .95 && seen.preyStrafe > 2
                             && player.getHealth() > 0 && player.getHealth() < 12,
                     "The fish accelerates and bites a player strafing across its initial charge line");
+            h.assertTrue(seen.exitTicks >= 5 && seen.minimumExitAdvance > .85 && seen.biteClearance > 2,
+                    "The fish carries its speed through the bite and swims past the player");
+            h.assertTrue(seen.recoveryCircleTicks >= 180,
+                    "The fish circles for at least nine seconds before starting the next windup");
             h.assertTrue(seen.flaredBeforeLunge && !seen.flaredOutsideStare && seen.flareTicks == 34,
                     "The fish flares for the final thirty-four ticks before it lunges");
         });
@@ -143,5 +203,12 @@ public final class LeviathanTests {
         double forwardPush;
         double maximumLungeSpeed;
         double preyStrafe;
+        Vec3 biteHeading;
+        Vec3 biteTarget;
+        Vec3 lastPosition;
+        int exitTicks;
+        double minimumExitAdvance = Double.POSITIVE_INFINITY;
+        double biteClearance;
+        int recoveryCircleTicks;
     }
 }

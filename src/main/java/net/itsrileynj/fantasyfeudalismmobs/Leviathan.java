@@ -21,6 +21,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.entity.PartEntity;
 
 public final class Leviathan extends WaterAnimal implements Enemy {
     public static final byte CIRCLE = 0, STARE = 1, LUNGE = 2, SNAP = 3;
@@ -33,9 +34,13 @@ public final class Leviathan extends WaterAnimal implements Enemy {
     private static final float FLARE_OPEN_STEP = 1F / 45F;
     private static final float FLARE_CLOSE_STEP = 1F / 24F;
     private static final int CIRCLE_TICKS = 80;
+    private static final int BETWEEN_BITES_CIRCLE_TICKS = 180;
+    private static final int FAST_EXIT_TICKS = 6;
+    private static final int BITE_EXIT_TICKS = 9;
     private static final double ORBIT_RADIUS = 20;
     private static final double CRUISE_SPEED = .17;
     private static final double PUSH_OFF_SPEED = .14;
+    private static final Vec3 SURFACE_DIVE = new Vec3(0, -.23, 0);
     private static final double LUNGE_SPEED = 1.30;
     private static final double MOUTH_OFFSET = 4.25;
     private static final float CRUISE_TURN_SPEED = 3.2F;
@@ -47,7 +52,9 @@ public final class Leviathan extends WaterAnimal implements Enemy {
     private static final EntityDataAccessor<Byte> PUSH_OFF_TICK =
             SynchedEntityData.defineId(Leviathan.class, EntityDataSerializers.BYTE);
 
+    private final LeviathanHitboxes hitboxes = new LeviathanHitboxes(this);
     private int phaseTicks;
+    private int circleDuration = CIRCLE_TICKS;
     private int scanDelay;
     private Vec3 charge = Vec3.ZERO;
     private Vec3 idleHeading = Vec3.ZERO;
@@ -83,6 +90,8 @@ public final class Leviathan extends WaterAnimal implements Enemy {
     public Leviathan(EntityType<? extends Leviathan> type, Level level) {
         super(type, level);
         xpReward = 12;
+        setId(ENTITY_COUNTER.getAndAdd(getParts().length + 1) + 1);
+        hitboxes.update();
     }
 
     public static AttributeSupplier.Builder attributes() {
@@ -121,19 +130,18 @@ public final class Leviathan extends WaterAnimal implements Enemy {
     @Override
     public void tick() {
         super.tick();
-        if (level().isClientSide) {
-            updateSwimAnimation();
-            previousGape = gape;
-            boolean lunging = huntPhase() == LUNGE;
-            gape = Mth.approach(gape, lunging ? .78F : 0F, lunging ? .30F : .42F);
-            if (isFlaring()) flareFollowThrough = FLARE_FOLLOW_THROUGH_TICKS;
-            boolean opening = isFlaring() || lunging && flareFollowThrough > 0;
-            if (lunging && flareFollowThrough > 0) flareFollowThrough--;
-            float progress = Mth.approach(flareProgress[flareIndex], opening ? 1F : 0F,
-                    opening ? FLARE_OPEN_STEP : FLARE_CLOSE_STEP);
-            flareIndex = (flareIndex + 1) % flareProgress.length;
-            flareProgress[flareIndex] = progress;
-        }
+        updateSwimAnimation();
+        previousGape = gape;
+        boolean lunging = huntPhase() == LUNGE;
+        gape = Mth.approach(gape, lunging ? .78F : 0F, lunging ? .30F : .42F);
+        if (isFlaring()) flareFollowThrough = FLARE_FOLLOW_THROUGH_TICKS;
+        boolean opening = isFlaring() || lunging && flareFollowThrough > 0;
+        if (lunging && flareFollowThrough > 0) flareFollowThrough--;
+        float progress = Mth.approach(flareProgress[flareIndex], opening ? 1F : 0F,
+                opening ? FLARE_OPEN_STEP : FLARE_CLOSE_STEP);
+        flareIndex = (flareIndex + 1) % flareProgress.length;
+        flareProgress[flareIndex] = progress;
+        hitboxes.update();
     }
 
     private void updateSwimAnimation() {
@@ -265,18 +273,47 @@ public final class Leviathan extends WaterAnimal implements Enemy {
     }
 
     @Override
+    public boolean isMultipartEntity() {
+        return true;
+    }
+
+    @Override
+    public PartEntity<?>[] getParts() {
+        return hitboxes.parts();
+    }
+
+    @Override
+    public void setId(int id) {
+        super.setId(id);
+        var parts = getParts();
+        for (int i = 0; i < parts.length; i++) parts[i].setId(id + i + 1);
+    }
+
+    @Override
+    public boolean isPickable() {
+        return false;
+    }
+
+    @Override
+    public void moveTo(double x, double y, double z, float yaw, float pitch) {
+        super.moveTo(x, y, z, yaw, pitch);
+        if (hitboxes != null) hitboxes.update();
+    }
+
+    @Override
     public AABB getBoundingBoxForCulling() {
-        return getBoundingBox().inflate(4.5, 1, 4.5);
+        AABB bounds = hitboxes == null ? null : hitboxes.bounds();
+        return bounds == null ? getBoundingBox() : bounds.inflate(1.2);
     }
 
     @Override
     public void travel(Vec3 input) {
         if (isEffectiveAi() && isInWater()) {
             move(MoverType.SELF, getDeltaMovement());
-            setDeltaMovement(getDeltaMovement().scale(.91));
             if (previousMouth != null && huntPhase() == LUNGE && getTarget() instanceof Player prey) {
                 checkBite(prey);
             }
+            setDeltaMovement(getDeltaMovement().scale(huntPhase() == SNAP ? .98 : .91));
         } else {
             super.travel(input);
         }
@@ -286,6 +323,22 @@ public final class Leviathan extends WaterAnimal implements Enemy {
     protected void customServerAiStep() {
         if (!isInWater() || level().getDifficulty() == Difficulty.PEACEFUL) {
             if (huntPhase() != CIRCLE) enter(CIRCLE);
+            return;
+        }
+        if (!hasWaterAtSwimHeight(position())) {
+            if (huntPhase() != CIRCLE) enter(CIRCLE);
+            // A surface spawn needs to descend before its whole body fits underwater.
+            if (canSwim(SURFACE_DIVE, false)) {
+                pointAlong(SURFACE_DIVE, AIM_TURN_SPEED);
+                setDeltaMovement(SURFACE_DIVE);
+            } else {
+                patrol(false);
+            }
+            return;
+        }
+        // Finish swimming past the bite even if the target dies or leaves the water.
+        if (huntPhase() == SNAP) {
+            swimPastBite();
             return;
         }
         Player prey = getTarget() instanceof Player player && validPrey(player) ? player : null;
@@ -302,7 +355,7 @@ public final class Leviathan extends WaterAnimal implements Enemy {
                 }
             }
             if (prey == null) {
-                patrol();
+                patrol(true);
                 return;
             }
         }
@@ -311,10 +364,6 @@ public final class Leviathan extends WaterAnimal implements Enemy {
         switch (huntPhase()) {
             case STARE -> stare(prey);
             case LUNGE -> lunge(prey);
-            case SNAP -> {
-                setDeltaMovement(getDeltaMovement().scale(.55));
-                if (phaseTicks >= 8) enter(CIRCLE);
-            }
             default -> circle(prey);
         }
     }
@@ -332,7 +381,8 @@ public final class Leviathan extends WaterAnimal implements Enemy {
     private void circle(Player prey) {
         Vec3 aim = aimAt(prey);
         double distance = aim.length();
-        if (phaseTicks >= CIRCLE_TICKS && distance >= 17 && distance <= 22 && hasLineOfSight(prey)) {
+        if (phaseTicks >= circleDuration && distance >= 17 && distance <= 22 && hasLineOfSight(prey)) {
+            circleDuration = CIRCLE_TICKS;
             enter(STARE);
             stare(prey);
             return;
@@ -343,7 +393,7 @@ public final class Leviathan extends WaterAnimal implements Enemy {
         double correction = Mth.clamp((ORBIT_RADIUS - aim.horizontalDistance()) / 6, -1, 1);
         Vec3 course = tangent.scale(1 - .78 * Math.abs(correction)).add(outward.scale(correction))
                 .add(0, Mth.clamp(aim.y * .14, -.48, .48), 0);
-        if (!swim(course, CRUISE_SPEED) && phaseTicks % 20 == 0) orbitDirection = -orbitDirection;
+        if (!swim(course, CRUISE_SPEED, true) && phaseTicks % 20 == 0) orbitDirection = -orbitDirection;
     }
 
     private void stare(Player prey) {
@@ -411,31 +461,47 @@ public final class Leviathan extends WaterAnimal implements Enemy {
         AABB hitbox = prey.getBoundingBox().inflate(.44, .67, .44);
         Vec3 contact = hitbox.contains(previousMouth) ? previousMouth
                 : hitbox.clip(previousMouth, mouth).orElse(null);
+        Vec3 momentum = getDeltaMovement();
         if (contact != null && level().clip(new ClipContext(position().add(0, 1.1, 0), contact,
                 ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, this)).getType() == HitResult.Type.MISS
                 && doHurtTarget(prey)) {
             playSound(SoundEvents.GENERIC_EAT, 1.15F, .65F);
+            setDeltaMovement(momentum);
+            circleDuration = BETWEEN_BITES_CIRCLE_TICKS;
             enter(SNAP);
         }
     }
 
-    private void patrol() {
+    private void swimPastBite() {
+        Vec3 motion = getDeltaMovement();
+        // Keep the lunge heading through contact and brake only after clearing the bite.
+        if (++phaseTicks > FAST_EXIT_TICKS) motion = motion.scale(.78);
+        if (horizontalCollision || !canSwim(motion)) {
+            setDeltaMovement(Vec3.ZERO);
+            enter(CIRCLE);
+            return;
+        }
+        setDeltaMovement(motion);
+        if (phaseTicks >= BITE_EXIT_TICKS) enter(CIRCLE);
+    }
+
+    private void patrol(boolean requireSubmerged) {
         if (idleHeading.lengthSqr() == 0 || tickCount % 100 == 0) {
             idleHeading = Vec3.directionFromRotation(8 * (random.nextFloat() - .5F), random.nextFloat() * 360);
         }
-        if (!swim(idleHeading, .09)) idleHeading = Vec3.ZERO;
+        if (!swim(idleHeading, .09, requireSubmerged)) idleHeading = Vec3.ZERO;
     }
 
-    private boolean swim(Vec3 course, double speed) {
+    private boolean swim(Vec3 course, double speed, boolean requireSubmerged) {
         Vec3 direct = course.normalize();
         Vec3 step = direct.scale(speed);
-        if (!canSwim(direct.scale(1.4))) {
+        if (!canSwim(direct.scale(1.4), requireSubmerged)) {
             Vec3 left = direct.yRot(.95F);
             Vec3 right = direct.yRot(-.95F);
-            if (canSwim(left.scale(1.2))) step = left.scale(speed);
-            else if (canSwim(right.scale(1.2))) step = right.scale(speed);
-            else if (canSwim(new Vec3(0, 1, 0))) step = new Vec3(0, speed, 0);
-            else if (canSwim(new Vec3(0, -1, 0))) step = new Vec3(0, -speed, 0);
+            if (canSwim(left.scale(1.2), requireSubmerged)) step = left.scale(speed);
+            else if (canSwim(right.scale(1.2), requireSubmerged)) step = right.scale(speed);
+            else if (canSwim(new Vec3(0, 1, 0), requireSubmerged)) step = new Vec3(0, speed, 0);
+            else if (canSwim(new Vec3(0, -1, 0), requireSubmerged)) step = new Vec3(0, -speed, 0);
             else {
                 setDeltaMovement(Vec3.ZERO);
                 return false;
@@ -448,17 +514,25 @@ public final class Leviathan extends WaterAnimal implements Enemy {
             step = Vec3.directionFromRotation(getXRot(), getYRot()).scale(speed * thrust);
         }
         Vec3 motion = getDeltaMovement().lerp(step, .34);
-        setDeltaMovement(canSwim(motion) ? motion : Vec3.ZERO);
+        setDeltaMovement(canSwim(motion, requireSubmerged) ? motion : Vec3.ZERO);
         return true;
     }
 
     private boolean canSwim(Vec3 step) {
+        return canSwim(step, true);
+    }
+
+    private boolean canSwim(Vec3 step, boolean requireSubmerged) {
         Vec3 next = position().add(step);
         BlockPos bottom = BlockPos.containing(next.add(0, .15, 0));
-        BlockPos top = BlockPos.containing(next.add(0, getBbHeight() - .1, 0));
         return level().hasChunkAt(bottom) && level().getFluidState(bottom).is(FluidTags.WATER)
-                && level().getFluidState(top).is(FluidTags.WATER)
+                && (!requireSubmerged || hasWaterAtSwimHeight(next))
                 && level().noCollision(this, getBoundingBox().move(step));
+    }
+
+    private boolean hasWaterAtSwimHeight(Vec3 center) {
+        BlockPos top = BlockPos.containing(center.add(0, getBbHeight() - .1, 0));
+        return level().getFluidState(top).is(FluidTags.WATER);
     }
 
     private float pointAlong(Vec3 course, float maxTurn) {
