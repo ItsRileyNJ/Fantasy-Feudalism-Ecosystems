@@ -13,6 +13,7 @@ import net.minecraft.sounds.SoundEvent;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.util.Mth;
 import net.minecraft.world.Difficulty;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.MoverType;
@@ -22,6 +23,7 @@ import net.minecraft.world.entity.ai.control.LookControl;
 import net.minecraft.world.entity.animal.WaterAnimal;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.vehicle.Boat;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
@@ -59,6 +61,7 @@ public final class Leviathan extends WaterAnimal implements Enemy {
     private static final float CRUISE_TURN_SPEED = 3.2F;
     private static final float WANDER_TURN_SPEED = 1.35F;
     private static final float AIM_TURN_SPEED = 13F;
+    private static final float CHARGE_TURN_SPEED = 25F;
     private static final EntityDataAccessor<Byte> PHASE =
             SynchedEntityData.defineId(Leviathan.class, EntityDataSerializers.BYTE);
     private static final EntityDataAccessor<Boolean> FLARING =
@@ -428,8 +431,8 @@ public final class Leviathan extends WaterAnimal implements Enemy {
             return;
         }
         if (huntPhase() == STARE || huntPhase() == LUNGE) {
-            Player swimmer = getTarget() instanceof Player player && isHuntableSwimmer(player)
-                    && hasLineOfSight(player) ? player : null;
+            Player swimmer = getTarget() instanceof Player player && isHuntableChargeTarget(player)
+                    && hasLineOfSight(attackTarget(player)) ? player : null;
             phaseTicks++;
             if (huntPhase() == STARE) stare(swimmer);
             else lunge(swimmer);
@@ -461,12 +464,23 @@ public final class Leviathan extends WaterAnimal implements Enemy {
     }
 
     private boolean validPrey(Player player) {
-        return distanceToSqr(player) <= 44 * 44 && isHuntableSwimmer(player);
+        return distanceToSqr(player) <= 44 * 44 && canHuntPlayer(player)
+                && hasWaterDepth(player.position(), MIN_HUNT_WATER_DEPTH);
     }
 
-    private boolean isHuntableSwimmer(Player player) {
-        return player.level() == level() && player.isAlive() && !player.isCreative() && !player.isSpectator()
-                && hasWaterDepth(player.position(), MIN_HUNT_WATER_DEPTH);
+    private boolean isHuntableChargeTarget(Player player) {
+        if (!canHuntPlayer(player)) return false;
+        Entity target = attackTarget(player);
+        Vec3 water = target instanceof Boat ? target.position().add(0, -.35, 0) : target.position();
+        return hasWaterDepth(water, MIN_HUNT_WATER_DEPTH);
+    }
+
+    private boolean canHuntPlayer(Player player) {
+        return player.level() == level() && player.isAlive() && !player.isCreative() && !player.isSpectator();
+    }
+
+    private static Entity attackTarget(Player player) {
+        return player.getVehicle() instanceof Boat boat ? boat : player;
     }
 
     private void tickScreech() {
@@ -499,7 +513,8 @@ public final class Leviathan extends WaterAnimal implements Enemy {
     }
 
     private Vec3 aimAt(Player prey) {
-        return prey.position().add(0, prey.getBbHeight() * .55, 0).subtract(position().add(0, 1.1, 0));
+        Entity target = attackTarget(prey);
+        return target.position().add(0, target.getBbHeight() * .55, 0).subtract(position().add(0, 1.1, 0));
     }
 
     private void circle(Player prey) {
@@ -554,15 +569,16 @@ public final class Leviathan extends WaterAnimal implements Enemy {
         } else {
             entityData.set(PUSH_OFF_TICK, (byte) 0);
         }
+        Vec3 mouthBeforeTurn = mouthPosition();
+        Vec3 heading = charge;
         if (prey != null) {
             Vec3 aim = aimAt(prey);
-            // Lead the swimmer, with limited steering so a late dodge can still evade the bite.
             double lead = Mth.clamp((aim.length() - MOUTH_OFFSET) / LUNGE_SPEED, 0, 5);
-            Vec3 intercept = aim.add(prey.getDeltaMovement().scale(lead));
-            if (aim.dot(charge) > 0 && intercept.dot(charge) > 0) {
-                charge = charge.lerp(intercept.normalize(), .29).normalize();
-            }
+            Vec3 intercept = aim.add(attackTarget(prey).getDeltaMovement().scale(lead));
+            if (intercept.lengthSqr() > 1.0e-5) heading = intercept;
         }
+        pointAlong(heading, CHARGE_TURN_SPEED);
+        charge = Vec3.directionFromRotation(getXRot(), getYRot());
         double speed = Math.min(LUNGE_SPEED, .20 + .23 * phaseTicks);
         Vec3 step = attackStep(charge.scale(speed));
         if (phaseTicks > 35 || step.lengthSqr() == 0 || (phaseTicks > 2 && horizontalCollision)) {
@@ -571,8 +587,7 @@ public final class Leviathan extends WaterAnimal implements Enemy {
             return;
         }
         if (phaseTicks == 1) playSound(Leviathans.CHARGE.get(), 1F, 1F);
-        previousMouth = prey != null ? mouthPosition() : null;
-        pointAlong(charge, AIM_TURN_SPEED);
+        previousMouth = prey != null ? mouthBeforeTurn : null;
         setDeltaMovement(step);
     }
 
@@ -583,13 +598,17 @@ public final class Leviathan extends WaterAnimal implements Enemy {
 
     private void checkBite(Player prey) {
         Vec3 mouth = mouthPosition();
-        AABB hitbox = prey.getBoundingBox().inflate(.44, .67, .44);
+        Entity target = attackTarget(prey);
+        AABB hitbox = target.getBoundingBox().inflate(.44, .67, .44);
         Vec3 contact = hitbox.contains(previousMouth) ? previousMouth
                 : hitbox.clip(previousMouth, mouth).orElse(null);
         Vec3 momentum = getDeltaMovement();
         if (contact != null && level().clip(new ClipContext(position().add(0, 1.1, 0), contact,
-                ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, this)).getType() == HitResult.Type.MISS
-                && doHurtTarget(prey)) {
+                ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, this)).getType() == HitResult.Type.MISS) {
+            boolean hitRider = doHurtTarget(prey);
+            boolean hitBoat = target instanceof Boat boat
+                    && boat.hurt(damageSources().mobAttack(this), (float) getAttributeValue(Attributes.ATTACK_DAMAGE));
+            if (!hitRider && !hitBoat) return;
             playSound(Leviathans.BITE.get(), 1F, .65F);
             setDeltaMovement(momentum);
             circleDuration = BETWEEN_BITES_CIRCLE_TICKS;

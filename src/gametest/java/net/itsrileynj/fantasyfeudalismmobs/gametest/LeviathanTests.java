@@ -24,6 +24,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.tags.FluidTags;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.entity.MobSpawnType;
@@ -350,6 +351,49 @@ public final class LeviathanTests {
                                     + fish.huntPhase() + ", fish " + fish.position() + ", prey " + player.position());
                 })
                 .thenSucceed();
+    }
+
+    @GameTest(template = "test_empty", batch = "leviathan_boat_hunt", timeoutTicks = 500)
+    public static void leviathanTurnsDuringChargeAndBreaksPreysBoat(GameTestHelper h) {
+        for (int x = 1; x < 50; x++) for (int z = 1; z < 43; z++) {
+            h.setBlock(x, 1, z, Blocks.STONE);
+            for (int y = 2; y <= 8; y++) h.setBlock(x, y, z, Blocks.WATER);
+        }
+        var level = h.getLevel();
+        var player = spawnPrey(h, "BoatPrey", h.absoluteVec(new Vec3(29.5, 5, 19.5)));
+        var fish = h.spawn(Leviathans.ENTITY.get(), 10, 5, 19);
+        var boat = EntityType.BOAT.create(level);
+        float[] initialHeading = {0};
+        h.startSequence()
+                .thenWaitUntil(() -> h.assertTrue(fish.huntPhase() == Leviathan.LUNGE
+                                && fish.getDeltaMovement().length() > .6,
+                        "The Leviathan has already started charging"))
+                .thenExecute(() -> {
+                    initialHeading[0] = fish.getYRot();
+                    Vec3 forward = Vec3.directionFromRotation(0F, initialHeading[0]);
+                    Vec3 sideways = new Vec3(-forward.z, 0, forward.x).scale(6);
+                    Vec3 mount = player.position().add(sideways);
+                    double surface = h.absoluteVec(new Vec3(0, 8.95, 0)).y;
+                    boat.moveTo(mount.x, surface, mount.z, 0F, 0F);
+                    level.addFreshEntity(boat);
+                    player.teleportTo(mount.x, surface, mount.z);
+                    player.setHealth(12F);
+                    h.assertTrue(player.startRiding(boat, true), "The prey mounts the boat during the charge");
+                })
+                .thenWaitUntil(() -> {
+                    h.assertTrue(boat.isRemoved() && !player.isAlive(),
+                            "The charge breaks the boat and deals a lethal bite to the rider");
+                    h.assertTrue(Math.abs(Mth.wrapDegrees(fish.getYRot() - initialHeading[0])) >= 12,
+                            "The Leviathan turns off its original line to catch the rider");
+                })
+                .thenSucceed();
+    }
+
+    @AfterBatch(batch = "leviathan_boat_hunt")
+    public static void removeBoatPrey(ServerLevel level) {
+        var players = level.getServer().getPlayerList();
+        var player = players.getPlayerByName("BoatPrey");
+        if (player != null) players.remove(player);
     }
 
     private static ServerPlayer spawnPrey(GameTestHelper h, String name, Vec3 position) {
