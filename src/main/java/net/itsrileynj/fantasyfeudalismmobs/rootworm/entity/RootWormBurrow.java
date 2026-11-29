@@ -26,9 +26,13 @@ public final class RootWormBurrow {
     RootWormBurrow(RootWorm worm) { this.worm=worm; }
     public boolean active() { return start!=null; }
     public Vec3 surface() { return surface; }
+
+    private boolean atOrBelowHalfHealth() {
+        return worm.getHealth() <= worm.getMaxHealth() * .5F;
+    }
     public void tryStart(DamageSource source) {
         if(worm.level().isClientSide || active() || !worm.isAlive() || worm.isNoAi()
-                || worm.getHealth()>=worm.getMaxHealth()*0.5F || worm.tickCount<readyAt)return;
+                || !atOrBelowHalfHealth() || worm.tickCount<readyAt)return;
         pendingSource=source;pendingUntil=worm.tickCount+80;nextAttempt=worm.tickCount;
         attemptPending();
     }
@@ -42,7 +46,7 @@ public final class RootWormBurrow {
         }
         if(worm.level().isClientSide || active() || !worm.isAlive() || worm.isNoAi() || !worm.onGround()
                 || worm.isPassenger() || worm.isVehicle() || worm.isLeashed() || worm.isInWaterOrBubble() || worm.isInLava()
-                || worm.getHealth()>=worm.getMaxHealth()*0.5F || worm.tickCount<readyAt) return;
+                || !atOrBelowHalfHealth() || worm.tickCount<readyAt) return;
         var from=worm.position();
         if(!safeColumn(from))return;
         Vec3 threat=source.getSourcePosition();
@@ -87,7 +91,7 @@ public final class RootWormBurrow {
     public void tick() {
         if(!active()) {
             if(pendingSource!=null) {
-                if(!worm.isAlive() || worm.isNoAi() || worm.tickCount>pendingUntil || worm.getHealth()>=worm.getMaxHealth()*.5F)pendingSource=null;
+                if(!worm.isAlive() || worm.isNoAi() || worm.tickCount>pendingUntil || !atOrBelowHalfHealth())pendingSource=null;
                 else if(worm.onGround() && worm.tickCount>=nextAttempt)attemptPending();
             }
             return;

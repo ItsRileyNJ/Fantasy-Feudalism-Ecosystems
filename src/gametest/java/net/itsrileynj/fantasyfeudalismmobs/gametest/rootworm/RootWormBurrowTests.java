@@ -39,12 +39,20 @@ public final class RootWormBurrowTests {
         });
     }
     @GameTest(template="test_root_worm")
-    public static void rootWormBurrowRequiresBelowHalfAndSuccessfulDamage(GameTestHelper h) {
-        var worm=fixture(h,Blocks.DIRT);worm.setHealth(9);worm.hurt(h.getLevel().damageSources().generic(),1);
-        h.assertTrue(worm.getHealth()==8&&!worm.isBurrowing(),"Exactly half health does not trigger retreat");
-        worm.setInvulnerable(true);worm.setHealth(7);worm.invulnerableTime=0;worm.hurt(h.getLevel().damageSources().generic(),1);
-        h.assertTrue(!worm.isBurrowing(),"Rejected damage cannot trigger burrowing");
-        worm.setInvulnerable(false);frighten(h,worm);h.assertTrue(worm.isBurrowing(),"A later accepted hit below half starts the retreat");h.succeed();
+    public static void rootWormBurrowTriggersAtHalfHealthAfterAcceptedDamage(GameTestHelper h) {
+        var worm = fixture(h, Blocks.DIRT);
+        var hit = h.getLevel().damageSources().generic();
+        worm.setHealth(10);
+        h.assertTrue(worm.hurt(hit, 1) && worm.getHealth() == 9 && !worm.isBurrowing(),
+                "Damage that leaves the worm above half health does not trigger retreat");
+        worm.setInvulnerable(true);
+        worm.invulnerableTime = 0;
+        h.assertTrue(!worm.hurt(hit, 1) && worm.getHealth() == 9 && !worm.isBurrowing(),
+                "Rejected damage cannot trigger burrowing");
+        worm.setInvulnerable(false);
+        h.assertTrue(worm.hurt(hit, 1) && worm.getHealth() == 8 && worm.isBurrowing(),
+                "A hit that leaves the worm at exactly four hearts triggers retreat");
+        h.succeed();
     }
     @GameTest(template="test_root_worm")
     public static void rootWormBurrowStaysWithinOneSoilLayerAboveStone(GameTestHelper h) {
@@ -101,12 +109,14 @@ public final class RootWormBurrowTests {
     }
     @GameTest(template="test_root_worm",timeoutTicks=130)
     public static void rootWormBurrowRetriesOnLandingAfterAnAirborneHit(GameTestHelper h) {
-        var worm=fixture(h,Blocks.DIRT);worm.setPos(worm.getX(),worm.getY()+2,worm.getZ());worm.setOnGround(false);frighten(h,worm);
+        var worm=fixture(h,Blocks.DIRT);worm.setPos(worm.getX(),worm.getY()+2,worm.getZ());worm.setOnGround(false);
+        worm.setHealth(9);
+        worm.hurt(h.getLevel().damageSources().generic(), 1);
         h.assertTrue(!worm.isBurrowing(),"The worm cannot dig while airborne");
         boolean[] seen={false};h.onEachTick(()->{if(worm.isBurrowing())seen[0]=true;});
         h.runAfterDelay(90,()->{
             h.assertTrue(seen[0]&&!worm.isBurrowing(),"An airborne hit queues a retreat which starts after landing and finishes normally");
-            h.assertTrue(worm.getHealth()==7,"Landing and the shallow escape do not inflict extra damage");h.succeed();
+            h.assertTrue(worm.getHealth()==8,"Landing and the shallow escape do not inflict extra damage");h.succeed();
         });
     }
 
