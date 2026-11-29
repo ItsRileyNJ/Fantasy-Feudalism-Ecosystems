@@ -13,6 +13,7 @@ import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.ai.control.LookControl;
 import net.minecraft.world.entity.animal.WaterAnimal;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.player.Player;
@@ -106,6 +107,13 @@ public final class Leviathan extends WaterAnimal implements Enemy {
     public Leviathan(EntityType<? extends Leviathan> type, Level level) {
         super(type, level);
         xpReward = 12;
+        lookControl = new LookControl(this) {
+            @Override
+            protected boolean resetXRotOnTick() {
+                // The charge steers the mouth upward independently of body movement.
+                return huntPhase() != LUNGE && huntPhase() != SNAP;
+            }
+        };
         setId(ENTITY_COUNTER.getAndAdd(getParts().length + 1) + 1);
         hitboxes.update(false);
     }
@@ -420,7 +428,7 @@ public final class Leviathan extends WaterAnimal implements Enemy {
     private boolean validPrey(Player player) {
         return player.isAlive() && !player.isCreative() && !player.isSpectator()
                 && distanceToSqr(player) <= 44 * 44
-                && hasWaterDepth(new Vec3(player.getX(), player.getY(.55), player.getZ()), MIN_HUNT_WATER_DEPTH);
+                && hasWaterDepth(player.position(), MIN_HUNT_WATER_DEPTH);
     }
 
     private Vec3 aimAt(Player prey) {
@@ -489,8 +497,8 @@ public final class Leviathan extends WaterAnimal implements Enemy {
         if (aim.dot(charge) > 0 && intercept.dot(charge) > 0) {
             charge = charge.lerp(intercept.normalize(), .29).normalize();
         }
-        Vec3 step = charge.scale(speed);
-        if (phaseTicks > 35 || !canSwim(step) || (phaseTicks > 2 && horizontalCollision)) {
+        Vec3 step = attackStep(charge.scale(speed));
+        if (phaseTicks > 35 || step.lengthSqr() == 0 || (phaseTicks > 2 && horizontalCollision)) {
             setDeltaMovement(getDeltaMovement().scale(.23));
             enter(CIRCLE);
             return;
@@ -525,13 +533,25 @@ public final class Leviathan extends WaterAnimal implements Enemy {
         Vec3 motion = getDeltaMovement();
         // Keep the lunge heading through contact and brake only after clearing the bite.
         if (++phaseTicks > FAST_EXIT_TICKS) motion = motion.scale(.78);
-        if (horizontalCollision || !canSwim(motion)) {
+        motion = attackStep(motion);
+        if (horizontalCollision || motion.lengthSqr() == 0) {
             setDeltaMovement(Vec3.ZERO);
             enter(CIRCLE);
             return;
         }
         setDeltaMovement(motion);
         if (phaseTicks >= BITE_EXIT_TICKS) enter(CIRCLE);
+    }
+
+    private Vec3 attackStep(Vec3 step) {
+        if (canSwim(step)) return step;
+        // Keep the body in the water and carry its momentum forward while the
+        // head stays aimed at a swimmer above the Leviathan.
+        if (step.y > 0 && !hasWaterAtSwimHeight(position().add(step))) {
+            Vec3 levelStep = step.multiply(1, 0, 1).normalize().scale(step.length());
+            if (canSwim(levelStep)) return levelStep;
+        }
+        return Vec3.ZERO;
     }
 
     private void patrol(boolean requireSubmerged) {

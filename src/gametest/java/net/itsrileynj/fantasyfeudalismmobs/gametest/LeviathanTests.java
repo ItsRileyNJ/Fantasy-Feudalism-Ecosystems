@@ -18,6 +18,7 @@ import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.CommonListenerCookie;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.entity.MobSpawnType;
@@ -117,17 +118,8 @@ public final class LeviathanTests {
             h.setBlock(x, 1, z, Blocks.STONE);
             for (int y = 2; y <= 8; y++) h.setBlock(x, y, z, Blocks.WATER);
         }
-        var level = h.getLevel();
-        var cookie = CommonListenerCookie.createInitial(new GameProfile(UUID.randomUUID(), "LeviathanPrey"), false);
-        var player = new ServerPlayer(level.getServer(), level, cookie.gameProfile(), cookie.clientInformation());
-        var connection = new Connection(PacketFlow.SERVERBOUND);
-        new EmbeddedChannel(connection);
-        NetworkRegistry.configureMockConnection(connection);
-        level.getServer().getPlayerList().placeNewPlayer(connection, player, cookie);
-        player.setGameMode(GameType.SURVIVAL);
-        player.setNoGravity(true);
         Vec3 playerPos = h.absoluteVec(new Vec3(29.5, 4, 19.5));
-        player.teleportTo(playerPos.x, playerPos.y, playerPos.z);
+        var player = spawnPrey(h, "LeviathanPrey", playerPos);
         var fish = h.spawn(Leviathans.ENTITY.get(), 10, 4, 19);
         h.assertTrue(fish.getHealth() == 240F && fish.getMaxHealth() == 240F,
                 "The Leviathan spawns with 120 hearts");
@@ -200,6 +192,54 @@ public final class LeviathanTests {
             h.assertTrue(seen.flaredBeforeLunge && !seen.flaredOutsideStare && seen.flareTicks == 34,
                     "The fish flares for the final thirty-four ticks before it lunges");
         });
+    }
+
+    @GameTest(template = "test_empty", batch = "leviathan_surface_hunt", timeoutTicks = 400)
+    public static void leviathanBitesPreyThatSurfacesDuringLunge(GameTestHelper h) {
+        for (int x = 1; x < 39; x++) for (int z = 1; z < 39; z++) {
+            h.setBlock(x, 1, z, Blocks.STONE);
+            for (int y = 2; y <= 8; y++) h.setBlock(x, y, z, Blocks.WATER);
+        }
+        Vec3 playerPos = h.absoluteVec(new Vec3(29.5, 6, 19.5));
+        Vec3 surface = h.absoluteVec(new Vec3(29.5, 8.8, 19.5));
+        var player = spawnPrey(h, "SurfacePrey", playerPos);
+        var fish = h.spawn(Leviathans.ENTITY.get(), 10, 5, 19);
+        h.startSequence()
+                .thenWaitUntil(() -> h.assertTrue(fish.huntPhase() == Leviathan.LUNGE
+                                && fish.getDeltaMovement().length() > .3,
+                        "The Leviathan begins its lunge before the player surfaces"))
+                .thenExecute(() -> player.teleportTo(surface.x, surface.y, surface.z))
+                .thenIdle(1)
+                .thenWaitUntil(() -> {
+                    h.assertTrue(h.getLevel().getFluidState(BlockPos.containing(player.position())).is(FluidTags.WATER)
+                                    && !h.getLevel().getFluidState(BlockPos.containing(player.getEyePosition())).is(FluidTags.WATER),
+                            "The player is treading water at the surface");
+                    h.assertTrue(fish.getTarget() == player && player.getHealth() < player.getMaxHealth(),
+                            "The Leviathan should finish its attack on the surface swimmer. Phase "
+                                    + fish.huntPhase() + ", fish " + fish.position() + ", prey " + player.position());
+                })
+                .thenSucceed();
+    }
+
+    private static ServerPlayer spawnPrey(GameTestHelper h, String name, Vec3 position) {
+        var level = h.getLevel();
+        var cookie = CommonListenerCookie.createInitial(new GameProfile(UUID.randomUUID(), name), false);
+        var player = new ServerPlayer(level.getServer(), level, cookie.gameProfile(), cookie.clientInformation());
+        var connection = new Connection(PacketFlow.SERVERBOUND);
+        new EmbeddedChannel(connection);
+        NetworkRegistry.configureMockConnection(connection);
+        level.getServer().getPlayerList().placeNewPlayer(connection, player, cookie);
+        player.setGameMode(GameType.SURVIVAL);
+        player.setNoGravity(true);
+        player.teleportTo(position.x, position.y, position.z);
+        return player;
+    }
+
+    @AfterBatch(batch = "leviathan_surface_hunt")
+    public static void removeSurfacePrey(ServerLevel level) {
+        var players = level.getServer().getPlayerList();
+        var player = players.getPlayerByName("SurfacePrey");
+        if (player != null) players.remove(player);
     }
 
     @AfterBatch(batch = "leviathan_hunt")
