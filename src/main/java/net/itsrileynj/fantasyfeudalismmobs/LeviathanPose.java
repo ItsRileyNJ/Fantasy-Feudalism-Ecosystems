@@ -9,6 +9,8 @@ public final class LeviathanPose {
     public static final float SCALE = 3F;
     public static final float BODY_ORIGIN_Y = 18F;
     private static final float MAX_TAIL_ROLL = 60F * Mth.DEG_TO_RAD;
+    private static final float WANDER_SWAY_YAW = 4F * Mth.DEG_TO_RAD;
+    private static final float WANDER_SWAY_ROLL = 2.5F * Mth.DEG_TO_RAD;
 
     public record Joint(String name, float y, float z, float restPitch,
                         float turn, int delay, float stroke, float rollShare) {}
@@ -32,8 +34,16 @@ public final class LeviathanPose {
         return Mth.lerp(partialTick, fish.xRotO, fish.getXRot()) * Mth.DEG_TO_RAD;
     }
 
+    public static float bodyYaw(Leviathan fish, float partialTick) {
+        return -fish.wanderSway(partialTick) * WANDER_SWAY_YAW;
+    }
+
     public static float bodyRoll(Leviathan fish, float partialTick) {
-        return -fish.swimCurve(0, partialTick) * .27F;
+        return -fish.swimCurve(0, partialTick) * .27F + swayRoll(fish, partialTick);
+    }
+
+    private static float swayRoll(Leviathan fish, float partialTick) {
+        return -fish.wanderSway(partialTick) * WANDER_SWAY_ROLL;
     }
 
     public static void spineAngles(Leviathan fish, float partialTick, Vector3f[] angles) {
@@ -61,6 +71,9 @@ public final class LeviathanPose {
         if (totalBend > bendLimit) {
             for (Vector3f angle : angles) angle.y *= bendLimit / totalBend;
         }
+        // Counter the sway at the shoulder so the head moves relative to the tail.
+        angles[0].y -= bodyYaw(fish, partialTick);
+        angles[0].z -= swayRoll(fish, partialTick);
     }
 
     public static void finAngles(Leviathan fish, float side, float partialTick, Vector3f angles) {

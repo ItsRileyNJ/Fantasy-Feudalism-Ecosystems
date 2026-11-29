@@ -85,6 +85,7 @@ final class LeviathanModel extends HierarchicalModel<Leviathan> {
         float stroke = fish.swimStroke(partialTick);
         float amplitude = fish.swimAmplitude(partialTick);
         body.xRot = LeviathanPose.bodyPitch(fish, partialTick);
+        body.yRot = LeviathanPose.bodyYaw(fish, partialTick);
         body.zRot = LeviathanPose.bodyRoll(fish, partialTick);
         LeviathanPose.spineAngles(fish, partialTick, spineAngles);
         for (int i = 0; i < spine.length; i++) {

@@ -44,6 +44,7 @@ public final class Leviathan extends WaterAnimal implements Enemy {
     private static final double LUNGE_SPEED = 1.30;
     private static final double MOUTH_OFFSET = 4.25;
     private static final float CRUISE_TURN_SPEED = 3.2F;
+    private static final float WANDER_TURN_SPEED = 1.35F;
     private static final float AIM_TURN_SPEED = 13F;
     private static final EntityDataAccessor<Byte> PHASE =
             SynchedEntityData.defineId(Leviathan.class, EntityDataSerializers.BYTE);
@@ -51,6 +52,8 @@ public final class Leviathan extends WaterAnimal implements Enemy {
             SynchedEntityData.defineId(Leviathan.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Byte> PUSH_OFF_TICK =
             SynchedEntityData.defineId(Leviathan.class, EntityDataSerializers.BYTE);
+    private static final EntityDataAccessor<Boolean> WANDERING =
+            SynchedEntityData.defineId(Leviathan.class, EntityDataSerializers.BOOLEAN);
 
     private final LeviathanHitboxes hitboxes = new LeviathanHitboxes(this);
     private int phaseTicks;
@@ -58,6 +61,7 @@ public final class Leviathan extends WaterAnimal implements Enemy {
     private int scanDelay;
     private Vec3 charge = Vec3.ZERO;
     private Vec3 idleHeading = Vec3.ZERO;
+    private int nextIdleTurn;
     private int orbitDirection = 1;
     private Vec3 previousMouth;
     private float previousGape;
@@ -75,6 +79,8 @@ public final class Leviathan extends WaterAnimal implements Enemy {
     private float swimStrokeSpeed = .14F;
     private float swimAmplitude = .19F;
     private float previousSwimAmplitude = .19F;
+    private float wanderSwayWeight;
+    private float previousWanderSwayWeight;
     private Vec3 previousSwimPosition;
     private float swimSpeed;
     private float swimAcceleration;
@@ -108,6 +114,7 @@ public final class Leviathan extends WaterAnimal implements Enemy {
         builder.define(PHASE, CIRCLE);
         builder.define(FLARING, false);
         builder.define(PUSH_OFF_TICK, (byte) 0);
+        builder.define(WANDERING, false);
     }
 
     public byte huntPhase() {
@@ -169,6 +176,9 @@ public final class Leviathan extends WaterAnimal implements Enemy {
         float previousSpeed = swimSpeed;
         swimSpeed = Mth.lerp(.40F, swimSpeed, (float) Math.min(movement.length(), LUNGE_SPEED));
         swimAcceleration = Mth.lerp(.40F, swimAcceleration, swimSpeed - previousSpeed);
+        previousWanderSwayWeight = wanderSwayWeight;
+        float swayWeight = entityData.get(WANDERING) ? Mth.clamp(swimSpeed / .08F, 0F, 1F) : 0F;
+        wanderSwayWeight = Mth.lerp(.22F, wanderSwayWeight, swayWeight);
         Vec3 forward = Vec3.directionFromRotation(getXRot(), swimHeading);
         previousTentaclePull = tentaclePull;
         if (huntPhase() == LUNGE || huntPhase() == SNAP) {
@@ -258,6 +268,11 @@ public final class Leviathan extends WaterAnimal implements Enemy {
         return Mth.lerp(partialTick, previousSwimStroke, swimStroke);
     }
 
+    public float wanderSway(float partialTick) {
+        float weight = Mth.lerp(partialTick, previousWanderSwayWeight, wanderSwayWeight);
+        return Mth.sin(swimStroke(partialTick)) * weight;
+    }
+
     public float swimAmplitude(float partialTick) {
         return Mth.lerp(partialTick, previousSwimAmplitude, swimAmplitude);
     }
@@ -337,6 +352,7 @@ public final class Leviathan extends WaterAnimal implements Enemy {
     @Override
     protected void customServerAiStep() {
         if (!isInWater() || level().getDifficulty() == Difficulty.PEACEFUL) {
+            stopPatrol();
             if (huntPhase() != CIRCLE) enter(CIRCLE);
             return;
         }
@@ -344,6 +360,7 @@ public final class Leviathan extends WaterAnimal implements Enemy {
             if (huntPhase() != CIRCLE) enter(CIRCLE);
             // A surface spawn needs to descend before its whole body fits underwater.
             if (canSwim(SURFACE_DIVE, false)) {
+                stopPatrol();
                 pointAlong(SURFACE_DIVE, AIM_TURN_SPEED);
                 setDeltaMovement(SURFACE_DIVE);
             } else {
@@ -375,6 +392,7 @@ public final class Leviathan extends WaterAnimal implements Enemy {
             }
         }
 
+        stopPatrol();
         phaseTicks++;
         switch (huntPhase()) {
             case STARE -> stare(prey);
@@ -501,15 +519,31 @@ public final class Leviathan extends WaterAnimal implements Enemy {
     }
 
     private void patrol(boolean requireSubmerged) {
-        if (idleHeading.lengthSqr() == 0 || tickCount % 100 == 0) {
-            idleHeading = Vec3.directionFromRotation(8 * (random.nextFloat() - .5F), random.nextFloat() * 360);
+        entityData.set(WANDERING, true);
+        if (idleHeading.lengthSqr() == 0) {
+            idleHeading = Vec3.directionFromRotation(0F, getYRot());
+            nextIdleTurn = tickCount + 180 + random.nextInt(121);
+        } else if (tickCount >= nextIdleTurn) {
+            float yaw = getYRot() + 40F * (random.nextFloat() - .5F);
+            float pitch = 6F * (random.nextFloat() - .5F);
+            idleHeading = Vec3.directionFromRotation(pitch, yaw);
+            nextIdleTurn = tickCount + 180 + random.nextInt(121);
         }
-        if (!swim(idleHeading, .09, requireSubmerged)) idleHeading = Vec3.ZERO;
+        if (!swim(idleHeading, .09, requireSubmerged)) {
+            idleHeading = Vec3.directionFromRotation(0F, getYRot() + 180F);
+        }
+    }
+
+    private void stopPatrol() {
+        entityData.set(WANDERING, false);
+        idleHeading = Vec3.ZERO;
     }
 
     private boolean swim(Vec3 course, double speed, boolean requireSubmerged) {
         Vec3 direct = course.normalize();
         Vec3 step = direct.scale(speed);
+        boolean wandering = entityData.get(WANDERING);
+        float turnSpeed = wandering ? WANDER_TURN_SPEED : CRUISE_TURN_SPEED;
         if (!canSwim(direct.scale(1.4), requireSubmerged)) {
             Vec3 left = direct.yRot(.95F);
             Vec3 right = direct.yRot(-.95F);
@@ -521,8 +555,10 @@ public final class Leviathan extends WaterAnimal implements Enemy {
                 setDeltaMovement(Vec3.ZERO);
                 return false;
             }
+            if (wandering) idleHeading = step.normalize();
+            turnSpeed = CRUISE_TURN_SPEED;
         }
-        float headingError = pointAlong(step, CRUISE_TURN_SPEED);
+        float headingError = pointAlong(step, turnSpeed);
         if (step.horizontalDistanceSqr() > 1.0e-5) {
             // Curve along the current heading and ease off the thrust through sharp turns.
             double thrust = Mth.clamp(1 - headingError / 100F, .13F, 1F);

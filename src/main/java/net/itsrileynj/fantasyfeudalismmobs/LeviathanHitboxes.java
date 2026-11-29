@@ -83,7 +83,8 @@ final class LeviathanHitboxes {
                 .translate(0F, -1.501F, 0F)
                 .scale(1F / 16F)
                 .translate(0F, LeviathanPose.BODY_ORIGIN_Y, 0F)
-                .rotateZYX(LeviathanPose.bodyRoll(fish, 1F), 0F, LeviathanPose.bodyPitch(fish, 1F));
+                .rotateZYX(LeviathanPose.bodyRoll(fish, 1F), LeviathanPose.bodyYaw(fish, 1F),
+                        LeviathanPose.bodyPitch(fish, 1F));
         bounds = fish.getBoundingBox();
         float gape = fish.gape(1F);
         place(0, body, HEAD, 1F);
