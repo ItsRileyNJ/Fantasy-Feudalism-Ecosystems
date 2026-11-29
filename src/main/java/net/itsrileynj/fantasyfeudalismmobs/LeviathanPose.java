@@ -51,7 +51,10 @@ public final class LeviathanPose {
     }
 
     public static void spineAngles(Leviathan fish, float partialTick, Vector3f[] angles) {
-        float stroke = fish.swimStroke(partialTick);
+        spineAngles(fish, partialTick, fish.swimStroke(partialTick), angles);
+    }
+
+    static void spineAngles(Leviathan fish, float partialTick, float stroke, Vector3f[] angles) {
         float amplitude = fish.swimAmplitude(partialTick);
         float pushOffAge = fish.pushOffTick() - 1F + partialTick;
         float curl = -fish.swimCurve(0, partialTick);
@@ -131,7 +134,8 @@ public final class LeviathanPose {
 
     private static float flukeCounterFlex(Leviathan fish, float side, float partialTick) {
         // Positive local pitch tips the fluke up when its attachment moves down.
-        float counterPitch = Mth.clamp(fish.tailDownSpeed(partialTick) / .13F, -1F, 1F);
+        float load = fish.tailStrokeSlope(partialTick) / .95F;
+        float counterPitch = load / Mth.sqrt(1F + load * load);
         float speed = fish.swimSpeed(partialTick);
         float engaging = Mth.clamp(speed / .08F, 0F, 1F);
         float kicking = Mth.clamp((speed - .08F) / .35F, 0F, 1F);

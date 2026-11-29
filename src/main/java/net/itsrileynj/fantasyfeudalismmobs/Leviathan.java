@@ -234,8 +234,8 @@ public final class Leviathan extends WaterAnimal implements Enemy {
         return (side < 0 ? leftTentacleDrag : rightTentacleDrag).sample(partialTick);
     }
 
-    float tailDownSpeed(float partialTick) {
-        return hitboxes.tailDownSpeed(partialTick);
+    float tailStrokeSlope(float partialTick) {
+        return hitboxes.tailStrokeSlope(partialTick);
     }
 
     public float flukeDrag(float side, float partialTick) {

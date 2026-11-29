@@ -16,6 +16,8 @@ import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
 final class LeviathanHitboxes {
+    private static final float STROKE_SAMPLE_OFFSET = .06F;
+
     private record Box(Vector3f min, Vector3f max) {
         Box(float x0, float y0, float z0, float x1, float y1, float z1) {
             this(new Vector3f(x0, y0, z0), new Vector3f(x1, y1, z1));
@@ -58,10 +60,8 @@ final class LeviathanHitboxes {
     private final Vector3f min = new Vector3f();
     private final Vector3f max = new Vector3f();
     private AABB bounds;
-    private float lastTailY;
-    private float lastTailDelta;
-    private float previousTailDownSpeed;
-    private float tailDownSpeed;
+    private float previousTailStrokeSlope;
+    private float tailStrokeSlope;
 
     LeviathanHitboxes(Leviathan fish) {
         this.fish = fish;
@@ -78,8 +78,8 @@ final class LeviathanHitboxes {
         return bounds;
     }
 
-    float tailDownSpeed(float partialTick) {
-        return Mth.lerp(partialTick, previousTailDownSpeed, tailDownSpeed);
+    float tailStrokeSlope(float partialTick) {
+        return Mth.lerp(partialTick, previousTailStrokeSlope, tailStrokeSlope);
     }
 
     void update(boolean trackMotion) {
@@ -100,6 +100,7 @@ final class LeviathanHitboxes {
         place(1, branch.set(body).translate(0F, -2F, -13F).rotateX(-.34F * gape), UPPER_JAW, 1F);
         place(2, branch.set(body).translate(0F, -1F, -13F).rotateX(gape), LOWER_JAW, 1F);
 
+        updateTailStroke(trackMotion);
         LeviathanPose.spineAngles(fish, 1F, spineAngles);
         spine.set(body);
         for (int i = 0; i < SPINE.length; i++) {
@@ -108,15 +109,6 @@ final class LeviathanHitboxes {
             spine.translate(0F, joint.y(), joint.z()).rotateZYX(angle.z, angle.y, angle.x);
             place(i + 3, spine, SPINE[i], 1F);
         }
-
-        // Use the attachment point in body space so diving or rising as a
-        // whole does not count as a tail stroke. Local positive Y is down.
-        float tailY = branch.set(body).invertAffine().mul(spine).translate(0F, 0F, 5.85F).m31();
-        float delta = trackMotion ? (tailY - lastTailY) * LeviathanPose.SCALE / 16F : 0F;
-        previousTailDownSpeed = trackMotion ? tailDownSpeed : 0F;
-        tailDownSpeed = trackMotion ? delta + .5F * (delta - lastTailDelta) : 0F;
-        lastTailY = tailY;
-        lastTailDelta = delta;
 
         int part = 3 + SPINE.length;
         for (float side = -1F; side <= 1F; side += 2F) {
@@ -134,6 +126,33 @@ final class LeviathanHitboxes {
                     .rotateX(LeviathanPose.flukeEndPitch(fish, side, 1F));
             place(part++, branch, FLUKE[2], side);
         }
+    }
+
+    private void updateTailStroke(boolean trackMotion) {
+        if (!trackMotion) {
+            previousTailStrokeSlope = 0F;
+            tailStrokeSlope = 0F;
+            return;
+        }
+        // Measure the motion caused by the stroke alone, holding the current
+        // steering and speed fixed across both samples.
+        float stroke = fish.swimStroke(1F);
+        float before = tailRootY(stroke - STROKE_SAMPLE_OFFSET);
+        float after = tailRootY(stroke + STROKE_SAMPLE_OFFSET);
+        float slope = (after - before) * LeviathanPose.SCALE / (32F * STROKE_SAMPLE_OFFSET);
+        previousTailStrokeSlope = tailStrokeSlope;
+        tailStrokeSlope = Mth.lerp(.7F, tailStrokeSlope, slope);
+    }
+
+    private float tailRootY(float stroke) {
+        LeviathanPose.spineAngles(fish, 1F, stroke, spineAngles);
+        branch.identity();
+        for (int i = 0; i < SPINE.length; i++) {
+            var joint = LeviathanPose.SPINE.get(i);
+            Vector3f angle = spineAngles[i];
+            branch.translate(0F, joint.y(), joint.z()).rotateZYX(angle.z, angle.y, angle.x);
+        }
+        return branch.translate(0F, 0F, 5.85F).m31();
     }
 
     private void place(int index, Matrix4f transform, Box box, float side) {
