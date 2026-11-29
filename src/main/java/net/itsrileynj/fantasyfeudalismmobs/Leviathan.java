@@ -106,7 +106,7 @@ public final class Leviathan extends WaterAnimal implements Enemy {
         super(type, level);
         xpReward = 12;
         setId(ENTITY_COUNTER.getAndAdd(getParts().length + 1) + 1);
-        hitboxes.update();
+        hitboxes.update(false);
     }
 
     public static AttributeSupplier.Builder attributes() {
@@ -157,7 +157,7 @@ public final class Leviathan extends WaterAnimal implements Enemy {
                 opening ? FLARE_OPEN_STEP : FLARE_CLOSE_STEP);
         flareIndex = (flareIndex + 1) % flareProgress.length;
         flareProgress[flareIndex] = progress;
-        hitboxes.update();
+        hitboxes.update(true);
     }
 
     private void updateSwimAnimation() {
@@ -232,6 +232,10 @@ public final class Leviathan extends WaterAnimal implements Enemy {
 
     public float tentacleDrag(float side, float partialTick) {
         return (side < 0 ? leftTentacleDrag : rightTentacleDrag).sample(partialTick);
+    }
+
+    float tailDownSpeed(float partialTick) {
+        return hitboxes.tailDownSpeed(partialTick);
     }
 
     public float flukeDrag(float side, float partialTick) {
@@ -338,7 +342,7 @@ public final class Leviathan extends WaterAnimal implements Enemy {
     @Override
     public void moveTo(double x, double y, double z, float yaw, float pitch) {
         super.moveTo(x, y, z, yaw, pitch);
-        if (hitboxes != null) hitboxes.update();
+        if (hitboxes != null) hitboxes.update(false);
     }
 
     @Override

@@ -58,6 +58,10 @@ final class LeviathanHitboxes {
     private final Vector3f min = new Vector3f();
     private final Vector3f max = new Vector3f();
     private AABB bounds;
+    private float lastTailY;
+    private float lastTailDelta;
+    private float previousTailDownSpeed;
+    private float tailDownSpeed;
 
     LeviathanHitboxes(Leviathan fish) {
         this.fish = fish;
@@ -74,7 +78,11 @@ final class LeviathanHitboxes {
         return bounds;
     }
 
-    void update() {
+    float tailDownSpeed(float partialTick) {
+        return Mth.lerp(partialTick, previousTailDownSpeed, tailDownSpeed);
+    }
+
+    void update(boolean trackMotion) {
         // Match the renderer's model-space transform. Keep the world position in
         // double precision so the small tail boxes stay accurate far from spawn.
         float scale = LeviathanPose.SCALE * fish.getScale();
@@ -100,6 +108,15 @@ final class LeviathanHitboxes {
             spine.translate(0F, joint.y(), joint.z()).rotateZYX(angle.z, angle.y, angle.x);
             place(i + 3, spine, SPINE[i], 1F);
         }
+
+        // Use the attachment point in body space so diving or rising as a
+        // whole does not count as a tail stroke. Local positive Y is down.
+        float tailY = branch.set(body).invertAffine().mul(spine).translate(0F, 0F, 5.85F).m31();
+        float delta = trackMotion ? (tailY - lastTailY) * LeviathanPose.SCALE / 16F : 0F;
+        previousTailDownSpeed = trackMotion ? tailDownSpeed : 0F;
+        tailDownSpeed = trackMotion ? delta + .5F * (delta - lastTailDelta) : 0F;
+        lastTailY = tailY;
+        lastTailDelta = delta;
 
         int part = 3 + SPINE.length;
         for (float side = -1F; side <= 1F; side += 2F) {

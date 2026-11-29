@@ -120,23 +120,24 @@ public final class LeviathanPose {
     }
 
     public static float flukeTipPitch(Leviathan fish, float side, float partialTick) {
-        float wave = flukeWave(fish, side, partialTick);
-        return -Mth.cos(wave - .28F) * flukeFlex(fish, partialTick);
+        return flukeCounterFlex(fish, side, partialTick);
     }
 
     public static float flukeEndPitch(Leviathan fish, float side, float partialTick) {
-        // The blade end lags behind the middle, then rebounds as the stroke reverses.
-        float wave = flukeWave(fish, side, partialTick) - .94F;
-        float flex = -1.08F * Mth.cos(wave) + .14F * Mth.sin(2F * wave);
-        return flex * flukeFlex(fish, partialTick);
+        float flex = flukeCounterFlex(fish, side, partialTick);
+        // The ends load more deeply once the water pushes against the blade.
+        return flex * (.72F + .95F * Math.abs(flex));
     }
 
-    private static float flukeFlex(Leviathan fish, float partialTick) {
+    private static float flukeCounterFlex(Leviathan fish, float side, float partialTick) {
+        // Positive local pitch tips the fluke up when its attachment moves down.
+        float counterPitch = Mth.clamp(fish.tailDownSpeed(partialTick) / .13F, -1F, 1F);
         float speed = fish.swimSpeed(partialTick);
         float engaging = Mth.clamp(speed / .08F, 0F, 1F);
         float kicking = Mth.clamp((speed - .08F) / .35F, 0F, 1F);
         float banking = Math.abs(tailTurn(fish, partialTick));
-        return Mth.lerp(kicking, .35F, .46F) * engaging * (1F - .65F * banking);
+        float sideLoad = 1F + .16F * fish.flukeDrag(side, partialTick);
+        return counterPitch * Mth.lerp(kicking, .35F, .46F) * engaging * (1F - .65F * banking) * sideLoad;
     }
 
     private static float downstrokeWeight(float wave) {
