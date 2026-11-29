@@ -84,7 +84,7 @@ final class LeviathanModel extends HierarchicalModel<Leviathan> {
         float pushOffAge = fish.pushOffTick() - 1F + partialTick;
         body.xRot = Mth.lerp(partialTick, fish.xRotO, fish.getXRot()) * Mth.DEG_TO_RAD;
         float bank = -fish.swimCurve(0, partialTick) * .27F;
-        body.zRot = bank + Mth.sin(stroke - .5F) * amplitude * .13F;
+        body.zRot = bank;
         float curl = -fish.swimCurve(0, partialTick);
         float totalBend = 0F;
         for (int joint = 0; joint < spine.length; joint++) {
@@ -95,8 +95,9 @@ final class LeviathanModel extends HierarchicalModel<Leviathan> {
             float strength = amplitude * STROKE_STRENGTHS[joint] * (1F - .72F * Math.abs(curve));
             ModelPart section = spine[joint];
             float pushOff = tailPushOff(pushOffAge - joint * .34F) * STROKE_STRENGTHS[joint];
-            section.yRot = curve * SHARP_TURN_ANGLES[joint] + Mth.sin(jointStroke) * strength + pushOff * .56F;
-            section.xRot += Mth.cos(jointStroke) * strength * .28F;
+            // The horizontal flukes drive a pitch wave. Yaw carries the turn down the spine.
+            section.yRot = curve * SHARP_TURN_ANGLES[joint];
+            section.xRot += Mth.sin(jointStroke) * strength * .65F + pushOff * .20F;
             totalBend += Math.abs(section.yRot);
         }
         // Limit the full chain, so a reversal cannot fold the tip into the body.
@@ -114,7 +115,7 @@ final class LeviathanModel extends HierarchicalModel<Leviathan> {
         animateFluke(rightFluke, 1F, fish.flukeDrag(1F, partialTick), stroke, amplitude);
         float flukePushOff = tailPushOff(pushOffAge - spine.length * .34F);
         leftFluke.xRot += flukePushOff * .19F;
-        rightFluke.xRot -= flukePushOff * .19F;
+        rightFluke.xRot += flukePushOff * .19F;
         float flare = fish.flare(0, partialTick);
         animateFin(leftFin, -1F, fish.finDrag(-1F, partialTick), stroke, amplitude, flare);
         animateFin(rightFin, 1F, fish.finDrag(1F, partialTick), stroke, amplitude, flare);
@@ -127,7 +128,7 @@ final class LeviathanModel extends HierarchicalModel<Leviathan> {
     }
 
     private static float tailPushOff(float age) {
-        // Load to one side, then sweep across and taper into the normal swim cycle.
+        // Lift the tail, drive it down, and taper into the normal swim cycle.
         float time = Mth.clamp(age, 0F, 11F);
         return Mth.sin(time * .58F) * Mth.sin(time * (Mth.PI / 11F));
     }
@@ -143,8 +144,8 @@ final class LeviathanModel extends HierarchicalModel<Leviathan> {
 
     private static void animateFluke(ModelPart lobe, float side, float drag, float stroke, float amplitude) {
         lobe.xRot += .43F * drag + Mth.sin(stroke - 4F + .45F * side) * amplitude * .6F;
-        lobe.yRot = -side * (.10F + .09F * drag);
-        lobe.zRot = side * (.48F * drag + Mth.cos(stroke - 3.8F) * amplitude * .68F);
+        lobe.yRot = -side * .10F;
+        lobe.zRot = side * .48F * drag;
     }
 
     private static void animateTentacle(ModelPart[] chain, Leviathan fish, float side, float partialTick,
