@@ -23,6 +23,7 @@ import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.CommonListenerCookie;
+import net.minecraft.tags.BiomeTags;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.EntityType;
@@ -31,6 +32,7 @@ import net.minecraft.world.entity.MobSpawnType;
 import net.minecraft.world.entity.SpawnPlacements;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.projectile.Arrow;
+import net.minecraft.world.entity.vehicle.Boat;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.GameType;
@@ -111,7 +113,7 @@ public final class LeviathanTests {
         var level = h.getLevel();
         var firstPos = new ChunkPos(h.absolutePos(new BlockPos(12, 4, 12)));
         var secondPos = new ChunkPos(firstPos.x + 1, firstPos.z);
-        var otherBiomePos = new ChunkPos(firstPos.x + 2, firstPos.z);
+        var otherBiomePos = new ChunkPos(firstPos.x + 3, firstPos.z);
         var shallowOceanPos = new ChunkPos(firstPos.x, firstPos.z + 1);
         var first = oceanTestChunk(level, firstPos, Biomes.DEEP_OCEAN);
         var second = oceanTestChunk(level, secondPos, Biomes.DEEP_OCEAN);
@@ -393,6 +395,63 @@ public final class LeviathanTests {
     public static void removeBoatPrey(ServerLevel level) {
         var players = level.getServer().getPlayerList();
         var player = players.getPlayerByName("BoatPrey");
+        if (player != null) players.remove(player);
+    }
+
+    @GameTest(template = "test_empty", batch = "leviathan_follow_boat", timeoutTicks = 360)
+    public static void leviathanFollowsSurfaceBoatAndDivesBeforeBiomeEdge(GameTestHelper h) {
+        var level = h.getLevel();
+        var origin = new ChunkPos(h.absolutePos(new BlockPos(12, 4, 12)));
+        for (int x = -1; x <= 4; x++) for (int z = -1; z <= 1; z++) {
+            oceanTestChunk(level, new ChunkPos(origin.x + x, origin.z + z), x < 4 ? Biomes.DEEP_OCEAN : Biomes.OCEAN);
+        }
+        double startX = origin.getMinBlockX() + 4.5;
+        double z = origin.getMinBlockZ() + 8.5;
+        var player = spawnPrey(h, "BoatFollowPrey", new Vec3(startX + 15, 117.75, z));
+        var boat = new Boat(EntityType.BOAT, level) {
+            @Override
+            public boolean isControlledByLocalInstance() {
+                return true;
+            }
+        };
+        boat.moveTo(startX + 15, 117.75, z, 0F, 0F);
+        boat.setNoGravity(true);
+        level.addFreshEntity(boat);
+        h.assertTrue(player.startRiding(boat, true), "The player boards a boat in deep ocean");
+        var fish = Leviathans.ENTITY.get().create(level);
+        fish.moveTo(startX, 109, z, -90F, 0F);
+        level.addFreshEntity(fish);
+
+        h.onEachTick(() -> boat.setPos(boat.getX(), 117.75, z));
+        h.startSequence()
+                .thenIdle(25)
+                .thenExecute(() -> {
+                    h.assertTrue(fish.getY() < 113, "A stationary boat does not draw the Leviathan to the surface");
+                    h.onEachTick(() -> boat.setDeltaMovement(.20, 0, 0));
+                })
+                .thenWaitUntil(() -> h.assertTrue(fish.getY() > 115.45 && fish.getX() > startX + 10
+                                && boat.getX() - fish.getX() > 6 && boat.getX() - fish.getX() < 14,
+                        "The Leviathan follows behind the moving boat at fin-out-of-water depth. Fish "
+                                + fish.position() + ", boat " + boat.position()))
+                .thenExecute(() -> {
+                    boat.setPos(origin.getMinBlockX() + 58, 117.75, z);
+                    h.assertTrue(boat.distanceToSqr(fish) < 44 * 44, "The boat is still within pursuit range");
+                })
+                .thenWaitUntil(() -> {
+                    h.assertTrue(fish.getDeltaMovement().y < -.25 && Math.abs(fish.getDeltaMovement().x) < .05,
+                            "The Leviathan breaks off and dives straight down near the biome edge");
+                    h.assertTrue(level.getBiome(boat.blockPosition()).is(BiomeTags.IS_DEEP_OCEAN),
+                            "It starts diving before the boat crosses the biome border");
+                })
+                .thenWaitUntil(() -> h.assertTrue(fish.getY() <= 100.5,
+                        "The Leviathan returns to its normal patrol depth"))
+                .thenSucceed();
+    }
+
+    @AfterBatch(batch = "leviathan_follow_boat")
+    public static void removeFollowingBoatPrey(ServerLevel level) {
+        var players = level.getServer().getPlayerList();
+        var player = players.getPlayerByName("BoatFollowPrey");
         if (player != null) players.remove(player);
     }
 
