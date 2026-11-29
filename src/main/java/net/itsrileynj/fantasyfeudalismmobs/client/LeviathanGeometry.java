@@ -199,7 +199,7 @@ final class LeviathanGeometry {
 
     private static void headTentacle(PartDefinition body, String name, float side, int v) {
         var joint = body.addOrReplaceChild(name, CubeListBuilder.create(),
-                PartPose.offset(side * 4F, -3.25F, -10.8F));
+                PartPose.offset(side * 3.30F, -4.50F, -12.25F));
         for (int i = 0; i < HEAD_TENTACLE_SECTIONS.length; i++) {
             float x = side * HEAD_TENTACLE_SECTIONS[i][0];
             float y = HEAD_TENTACLE_SECTIONS[i][1];
