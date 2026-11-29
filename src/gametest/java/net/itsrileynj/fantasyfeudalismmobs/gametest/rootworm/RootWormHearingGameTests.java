@@ -16,6 +16,26 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 @GameTestHolder(RootWormModule.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class RootWormHearingGameTests {
+    @GameTest(template = "test_root_worm", skyAccess = true)
+    public static void rootWormIgnoresCreativeAndSpectatorPlayers(GameTestHelper helper) {
+        var worm = helper.spawn(RootWormModule.ROOT_WORM.get(), 16, 2, 16);
+        for (var mode : new GameType[] {GameType.CREATIVE, GameType.SPECTATOR}) {
+            var player = helper.makeMockPlayer(mode);
+            player.setPos(worm.getParts()[0].getBoundingBox().getCenter());
+            player.setSprinting(true);
+            helper.getLevel().gameEvent(GameEvent.STEP, player.position(), GameEvent.Context.of(player));
+            helper.getLevel().gameEvent(GameEvent.BLOCK_PLACE, player.position(), GameEvent.Context.of(player));
+            net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(
+                    new net.neoforged.neoforge.event.entity.living.LivingEvent.LivingJumpEvent(player));
+            helper.assertTrue(!worm.hasRecentSound(), "Nearby sounds are ignored in " + mode);
+            helper.assertTrue(!worm.hasLineOfSight(player) && !worm.sensesCloseTarget(player),
+                    "Nearby players are ignored by sight and contact sensing in " + mode);
+            worm.setTarget(player);
+            helper.assertTrue(worm.getTarget() == null && !worm.canBite(player), "There is no attack target in " + mode);
+        }
+        helper.succeed();
+    }
+
     @GameTest(template = "test_root_worm", timeoutTicks = 100, skyAccess = true)
     public static void rootWormVanillaActionEventsAreHeardWithoutMakingANeutralWormHostile(GameTestHelper helper) {
         var worm = helper.spawn(RootWormModule.ROOT_WORM.get(), 16, 2, 16);

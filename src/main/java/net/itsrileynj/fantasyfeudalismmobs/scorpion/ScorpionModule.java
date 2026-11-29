@@ -33,7 +33,7 @@ public final class ScorpionModule {
         ENTITIES.register(bus);ITEMS.register(bus);SOUNDS.register(bus);
         bus.addListener(ScorpionModule::attributes);bus.addListener(ScorpionModule::placements);bus.addListener(ScorpionModule::creative);
     }
-    private static void attributes(EntityAttributeCreationEvent e) {e.put(SCORPION.get(),Scorpion.createAttributes().build());e.put(CRYSTAPID.get(),Scorpion.createAttributes().build());}
+    private static void attributes(EntityAttributeCreationEvent e) {e.put(SCORPION.get(),Scorpion.createAttributes().build());e.put(CRYSTAPID.get(),Scorpion.createAttributes(8).build());}
     private static void placements(RegisterSpawnPlacementsEvent e) {e.register(CRYSTAPID.get(),SpawnPlacementTypes.ON_GROUND,Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,ScorpionModule::checkCrystapidSpawnRules,RegisterSpawnPlacementsEvent.Operation.REPLACE);e.register(SCORPION.get(),SpawnPlacementTypes.ON_GROUND,Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,ScorpionModule::checkNormalSpawnRules,RegisterSpawnPlacementsEvent.Operation.REPLACE);}
     public static boolean checkNormalSpawnRules(EntityType<? extends Scorpion> type,net.minecraft.world.level.ServerLevelAccessor level,MobSpawnType reason,net.minecraft.core.BlockPos pos,net.minecraft.util.RandomSource random) {
         if(level.getBiome(pos).is(net.minecraft.world.level.biome.Biomes.WOODED_BADLANDS)) {

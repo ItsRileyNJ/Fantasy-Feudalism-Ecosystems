@@ -29,7 +29,7 @@ public final class ScorpionTests {
         var egg=new ItemStack(ScorpionModule.EGG.get());p.setItemInHand(InteractionHand.MAIN_HAND,egg);var pos=h.absolutePos(new BlockPos(8,1,8));
         h.assertTrue(egg.useOn(new UseOnContext(p,InteractionHand.MAIN_HAND,new BlockHitResult(Vec3.atCenterOf(pos).add(0,.5,0),Direction.UP,pos,false))).consumesAction(),"Egg uses native placement");
         var scorpions=h.getLevel().getEntitiesOfClass(Scorpion.class,new AABB(pos).inflate(3));h.assertTrue(scorpions.size()==1,"One egg makes one scorpion");
-        var s=scorpions.getFirst();h.assertTrue(Math.abs(s.getBbWidth()-1.4)<.001&&Math.abs(s.getBbHeight()-.9)<.001&&s.getMaxHealth()==16,"Scorpion has vanilla spider dimensions and eight hearts");
+        var s=scorpions.getFirst();h.assertTrue(Math.abs(s.getBbWidth()-1.4)<.001&&Math.abs(s.getBbHeight()-.9)<.001&&s.getMaxHealth()==22&&s.getHealth()==22,"Scorpion has vanilla spider dimensions and eleven hearts");
         h.assertTrue(!(((Entity)s) instanceof net.minecraft.world.entity.monster.Spider),"Scorpion does not inherit pet-spider mechanics");h.succeed();
     }
     @GameTest(template="test_empty")
@@ -40,12 +40,13 @@ public final class ScorpionTests {
         var matches=h.getLevel().getEntitiesOfClass(Scorpion.class,new AABB(pos).inflate(3));
         h.assertTrue(matches.size()==1,"One Crystapid egg spawns one mob");var small=matches.getFirst();
         h.assertTrue(small.isCrystapid()&&small.visualScale()==.25F&&Math.abs(small.getBbWidth()-.35)<.001&&Math.abs(small.getBbHeight()-.225)<.001,"Variant has quarter-scale rendering and collision");
+        h.assertTrue(small.getMaxHealth() == 8 && small.getHealth() == 8, "Crystapids spawn with four hearts");
         h.assertTrue(small.getType().is(net.minecraft.tags.EntityTypeTags.ARTHROPOD),"Small variant retains native arthropod rules");
         var saved=new net.minecraft.nbt.CompoundTag();small.save(saved);h.assertTrue(saved.getString("id").equals("fantasy_feudalism_mobs:lava_scorpion"),"Legacy entity IDs remain loadable after the display rename");var restored=EntityType.loadEntityRecursive(saved,h.getLevel(),e->e);
         h.assertTrue(restored instanceof Scorpion copy&&copy.isCrystapid()&&copy.visualScale()==.25F,"Independent variant identity and scale survive reload");
         h.assertTrue(ScorpionModule.SCORPION.get().create(h.getLevel()).visualScale()==1,"Original scorpion remains full-sized");h.succeed();
     }
-    @GameTest(template="test_empty",batch="crystapid_habitat")
+    @GameTest(template="test_empty",batch="crystapid_habitat",skyAccess=true)
     public static void crystapidRequiresAmethystOrGeodeInteriorInCoveredCaves(GameTestHelper h) {
         var pos=h.absolutePos(new BlockPos(8,2,8));var level=h.getLevel();var type=ScorpionModule.CRYSTAPID.get();
         h.setBlock(8,1,8,Blocks.STONE);h.setBlock(8,7,8,Blocks.STONE);h.setBlock(11,2,8,Blocks.LAVA);
@@ -97,10 +98,10 @@ public final class ScorpionTests {
         var lava=h.spawn(ScorpionModule.CRYSTAPID.get(),8,2,8);lava.setNoAi(true);var level=h.getLevel();
         h.assertTrue(lava.fireImmune()&&lava.getMaxSpawnClusterSize()==5,"Lava variant has native fire immunity and permits full packs of five");
         for(var damage:List.of(level.damageSources().inFire(),level.damageSources().onFire(),level.damageSources().lava()))
-            h.assertTrue(!lava.hurt(damage,4)&&lava.getHealth()==16,"Native fire/lava damage is rejected");
+            h.assertTrue(!lava.hurt(damage,4)&&lava.getHealth()==8,"Native fire/lava damage is rejected");
         var normal=h.spawn(ScorpionModule.SCORPION.get(),12,2,8);normal.setNoAi(true);
         h.assertTrue(!normal.fireImmune()&&normal.hurt(level.damageSources().lava(),4),"Normal variant retains lava vulnerability");
-        h.runAfterDelay(40,()->{h.assertTrue(lava.isAlive()&&lava.getHealth()==16&&!lava.isOnFire(),"Physical lava exposure causes no health loss or burning");h.succeed();});
+        h.runAfterDelay(40,()->{h.assertTrue(lava.isAlive()&&lava.getHealth()==8&&!lava.isOnFire(),"Physical lava exposure causes no health loss or burning");h.succeed();});
     }
     @GameTest(template="test_root_worm",batch="scorpion_predation",timeoutTicks=200)
     public static void normalScorpionHuntsAndEatsWildAndTamedSpiders(GameTestHelper h) {
@@ -152,7 +153,7 @@ public final class ScorpionTests {
         var normal=h.spawn(ScorpionModule.SCORPION.get(),8,2,8);normal.setNoAi(true);var level=h.getLevel();
         for(var type:List.of(EntityType.ARROW,EntityType.SPECTRAL_ARROW)) {
             var arrow=(net.minecraft.world.entity.projectile.AbstractArrow)type.create(level);
-            h.assertTrue(!normal.hurt(level.damageSources().arrow(arrow,null),4)&&normal.getHealth()==16,"Large scorpion rejects normal and spectral arrow damage");
+            h.assertTrue(!normal.hurt(level.damageSources().arrow(arrow,null),4)&&normal.getHealth()==22,"Large scorpion rejects normal and spectral arrow damage");
         }
         var lava=h.spawn(ScorpionModule.CRYSTAPID.get(),12,2,8);lava.setNoAi(true);
         h.assertTrue(lava.hurt(level.damageSources().arrow(EntityType.ARROW.create(level),null),4),"Crystapid remains vulnerable to arrows");

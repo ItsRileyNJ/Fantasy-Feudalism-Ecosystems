@@ -3,7 +3,6 @@ package net.itsrileynj.fantasyfeudalismmobs.rootworm.entity;
 import java.util.EnumSet;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 
 /** Pursue remembered sounds, then commit to a short bite; do not constantly repath around a retreating target. */
@@ -17,7 +16,7 @@ final class RootWormAttackGoal extends Goal {
     }
     private LivingEntity target() {
         var target = worm.getTarget();
-        return target != null && target.isAlive() && !(target instanceof Player p && (p.isCreative() || p.isSpectator())) ? target : null;
+        return target != null && target.isAlive() && !RootWorm.ignoresActor(target) ? target : null;
     }
     @Override public boolean canUse() {
         var target = target();

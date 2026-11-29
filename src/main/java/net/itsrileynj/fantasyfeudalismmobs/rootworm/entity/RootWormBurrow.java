@@ -36,6 +36,10 @@ public final class RootWormBurrow {
         nextAttempt=worm.tickCount+10;
         var source=pendingSource;
         if(source==null)return;
+        if (RootWorm.ignoresActor(source.getEntity())) {
+            pendingSource = null;
+            return;
+        }
         if(worm.level().isClientSide || active() || !worm.isAlive() || worm.isNoAi() || !worm.onGround()
                 || worm.isPassenger() || worm.isVehicle() || worm.isLeashed() || worm.isInWaterOrBubble() || worm.isInLava()
                 || worm.getHealth()>=worm.getMaxHealth()*0.5F || worm.tickCount<readyAt) return;

@@ -23,7 +23,7 @@ public final class RootWormHearing implements GameEventListener {
     @Override public int getListenerRadius() { return RootWormConfig.HEARING_RADIUS.get(); }
     @Override public DeliveryMode getDeliveryMode() { return DeliveryMode.BY_DISTANCE; }
     @Override public boolean handleGameEvent(ServerLevel level, Holder<GameEvent> event, GameEvent.Context context, Vec3 position) {
-        if (!(context.sourceEntity() instanceof LivingEntity actor) || actor instanceof RootWorm) return false;
+        if (!(context.sourceEntity() instanceof LivingEntity actor) || actor instanceof RootWorm || RootWorm.ignoresActor(actor)) return false;
         if (event.is(GameEvent.STEP.key())) {
             if (actor.isSteppingCarefully()) return false;
             return worm.hearSound(actor, position, actor.isSprinting() ? 1.0 : 0.5);
@@ -46,7 +46,7 @@ public final class RootWormHearing implements GameEventListener {
         }
     }
     private static void broadcastNearby(LivingEntity actor) {
-        if (!(actor.level() instanceof ServerLevel level) || actor instanceof RootWorm) return;
+        if (!(actor.level() instanceof ServerLevel level) || actor instanceof RootWorm || RootWorm.ignoresActor(actor)) return;
         int radius = RootWormConfig.HEARING_RADIUS.get();
         for (var worm : level.getEntitiesOfClass(RootWorm.class, actor.getBoundingBox().inflate(radius))) {
             worm.hearSound(actor, actor.position(), 1.0);

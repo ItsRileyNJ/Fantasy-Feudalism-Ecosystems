@@ -13,6 +13,7 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.util.Mth;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageTypes;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.PathfinderMob;
@@ -23,6 +24,7 @@ import net.minecraft.world.entity.ai.goal.PanicGoal;
 import net.minecraft.world.entity.ai.goal.RandomLookAroundGoal;
 import net.minecraft.world.entity.ai.goal.WaterAvoidingRandomStrollGoal;
 import net.minecraft.world.entity.ai.goal.target.HurtByTargetGoal;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.pathfinder.PathType;
@@ -155,6 +157,7 @@ public final class RootWorm extends PathfinderMob {
 
     @Override public void aiStep() {
         if(isBurrowing() && !level().isClientSide) {setDeltaMovement(Vec3.ZERO);return;}
+        if (!level().isClientSide && ignoresActor(getTarget())) setTarget(null);
         super.aiStep();
         if (!level().isClientSide) {
             if (isSearching() && !canSearchHere()) setSearching(false);
@@ -214,14 +217,32 @@ public final class RootWorm extends PathfinderMob {
         return Math.max(0, Math.min(1, Math.min(elapsed / 2.0F, (BITE_DURATION - elapsed) / 4.0F)));
     }
 
+    static boolean ignoresActor(Entity actor) {
+        return actor != null && (actor.isSpectator() || actor instanceof Player player && player.isCreative());
+    }
+
+    @Override public boolean hasLineOfSight(Entity actor) {
+        return !ignoresActor(actor) && super.hasLineOfSight(actor);
+    }
+
+    @Override public boolean canAttack(LivingEntity target) {
+        return !ignoresActor(target) && super.canAttack(target);
+    }
+
+    @Override public void setTarget(@javax.annotation.Nullable LivingEntity target) {
+        super.setTarget(ignoresActor(target) ? null : target);
+    }
+
     @Override public boolean hurt(DamageSource source, float damage) {
         if (RootWormConfig.WORM_FIRE_WEAKNESS.get()) {
             if (source.is(DamageTypes.LAVA)) damage *= RootWormConfig.WORM_LAVA_MULTIPLIER.get().floatValue();
             else if (source.is(DamageTypeTags.IS_FIRE)) damage *= RootWormConfig.WORM_FIRE_MULTIPLIER.get().floatValue();
         }
         boolean accepted = super.hurt(source, damage);
-        if (accepted && source.getEntity() instanceof LivingEntity attacker) hearSound(attacker, attacker.position(), 1.0);
-        if(accepted)burrow.tryStart(source);
+        if (accepted && !ignoresActor(source.getEntity())) {
+            if (source.getEntity() instanceof LivingEntity attacker) hearSound(attacker, attacker.position(), 1.0);
+            burrow.tryStart(source);
+        }
         return accepted;
     }
 
@@ -231,18 +252,24 @@ public final class RootWorm extends PathfinderMob {
 
     public boolean hearSound(LivingEntity actor, Vec3 position, double volume) {
         double radius = RootWormConfig.HEARING_RADIUS.get() * volume;
-        if (isBurrowing() || actor == this || actor instanceof RootWorm || !actor.isAlive() || actor.isSpectator()
+        if (isBurrowing() || actor == this || actor instanceof RootWorm || !actor.isAlive() || ignoresActor(actor)
                 || actor.level() != level() || distanceToSqr(position) > radius * radius) return false;
         heardActor = actor.getUUID();
         heardPosition = position;
         heardAt = tickCount;
         return true; // Hearing never assigns an attack target: the creature remains neutral until hurt.
     }
-    public boolean hasRecentSound() { return heardPosition != null && tickCount - heardAt <= RootWormConfig.SOUND_MEMORY_TICKS.get(); }
-    public boolean hasRecentSoundFrom(LivingEntity actor) { return hasRecentSound() && actor.getUUID().equals(heardActor); }
+    public boolean hasRecentSound() {
+        if (heardPosition == null || tickCount - heardAt > RootWormConfig.SOUND_MEMORY_TICKS.get()) return false;
+        return !(level() instanceof net.minecraft.server.level.ServerLevel server) || !ignoresActor(server.getPlayerByUUID(heardActor));
+    }
+    public boolean hasRecentSoundFrom(LivingEntity actor) {
+        return !ignoresActor(actor) && hasRecentSound() && actor.getUUID().equals(heardActor);
+    }
     public Vec3 lastHeardPosition() { return heardPosition; }
     public void beginBite() { if(isBurrowing())return; setSearching(false); entityData.set(BITE_TICKS, BITE_DURATION); }
     public boolean sensesCloseTarget(LivingEntity actor) {
+        if (ignoresActor(actor)) return false;
         for (var part : bodyParts) if (part.getBoundingBox().inflate(0.35, 0.35, 0.35).intersects(actor.getBoundingBox())) return true;
         return false;
     }
@@ -257,7 +284,7 @@ public final class RootWorm extends PathfinderMob {
     }
 
     public boolean canBite(LivingEntity actor) {
-        if(isBurrowing())return false;
+        if (isBurrowing() || ignoresActor(actor)) return false;
         var head = getParts()[0].getBoundingBox();
         var target = actor.getBoundingBox();
         if (!head.inflate(0.22, 0.15, 0.22).intersects(target)) return false;

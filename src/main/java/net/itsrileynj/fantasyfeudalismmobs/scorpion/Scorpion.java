@@ -26,7 +26,11 @@ public final class Scorpion extends Monster {
     private UUID stingTarget;
     private boolean nextPincer;
     public Scorpion(EntityType<? extends Scorpion> type,Level level) {super(type,level);xpReward=5;net.itsrileynj.fantasyfeudalismmobs.AvoidWaterGoal.configure(this);}
-    public static AttributeSupplier.Builder createAttributes() {return Monster.createMonsterAttributes().add(Attributes.MAX_HEALTH,16).add(Attributes.MOVEMENT_SPEED,.26).add(Attributes.ATTACK_DAMAGE,4).add(Attributes.FOLLOW_RANGE,16);}
+    public static AttributeSupplier.Builder createAttributes() { return createAttributes(22); }
+    static AttributeSupplier.Builder createAttributes(double maxHealth) {
+        return Monster.createMonsterAttributes().add(Attributes.MAX_HEALTH, maxHealth)
+                .add(Attributes.MOVEMENT_SPEED, .26).add(Attributes.ATTACK_DAMAGE, 4).add(Attributes.FOLLOW_RANGE, 16);
+    }
     @Override protected void defineSynchedData(SynchedEntityData.Builder b) {super.defineSynchedData(b);b.define(STING_STARTED,-1000L);b.define(ATTACK_KIND,(byte)0);b.define(EATING_STARTED,-1000L);}
     @Override protected void registerGoals() {
         goalSelector.addGoal(0,new FloatGoal(this));
