@@ -123,8 +123,6 @@ final class LeviathanGeometry {
         cube(jaw, "right_tooth_6", 320, 352, -0.14F, -0.67F, 0F, 0.28F, 0.94F, 0.25F, PartPose.offsetAndRotation(1.73F, 0F, -4.45F, 0.226893F, 0F, 0F));
         cube(jaw, "right_tooth_7", 384, 352, -0.14F, -0.31F, 0F, 0.28F, 0.58F, 0.25F, PartPose.offsetAndRotation(1.73F, 0F, -3.51F, -0.122173F, 0F, 0F));
         cube(jaw, "right_tooth_8", 448, 352, -0.14F, -0.46F, 0F, 0.28F, 0.73F, 0.25F, PartPose.offsetAndRotation(1.73F, 0F, -2.57F, -0.122173F, 0F, 0F));
-        cube(jaw, "left_ventral_mount", 320, 64, -2.64F, 1.30F, -4F, 1.05F, 2.01F, 1.42F, PartPose.ZERO);
-        cube(jaw, "right_ventral_mount", 320, 64, 1.59F, 1.30F, -4F, 1.05F, 2.01F, 1.42F, PartPose.ZERO);
         tentacle(jaw, "leftVentral", -1F, 384);
         tentacle(jaw, "rightVentral", 1F, 416);
         headTentacle(body, "leftHeadTentacle", -1F, 384);
@@ -171,7 +169,10 @@ final class LeviathanGeometry {
     }
 
     private static void tentacle(PartDefinition jaw, String name, float side, int v) {
-        var base = jaw.addOrReplaceChild(name, CubeListBuilder.create(), PartPose.offset(side * 2.38F, 3.13F, -3.25F));
+        var mount = PartPose.offset(side * 2.38F, 3.13F, -3.25F);
+        // Keep the root seated in the jaw while the chain rotates around it.
+        cube(jaw, name + "_mount", 320, 64, -.62F, -1.83F, -.75F, 1.24F, 2.38F, 1.5F, mount);
+        var base = jaw.addOrReplaceChild(name, CubeListBuilder.create(), mount);
         base.addOrReplaceChild("web", CubeListBuilder.create()
                 .texOffs(0, v).addBox(Math.min(0F, side * 8F), 0F, 0F, 8F, 0F, 14F, Set.of(Direction.UP, Direction.DOWN)),
                 PartPose.offsetAndRotation(0F, 0F, 0F, -.32F, 0F, side * .43F));
@@ -198,8 +199,10 @@ final class LeviathanGeometry {
     }
 
     private static void headTentacle(PartDefinition body, String name, float side, int v) {
-        var joint = body.addOrReplaceChild(name, CubeListBuilder.create(),
-                PartPose.offset(side * 3.30F, -4.50F, -12.25F));
+        var mount = PartPose.offset(side * 3.30F, -4.50F, -12.25F);
+        // The fixed collar overlaps both the cheek and the animated root pivot.
+        cube(body, name + "_mount", 256, 64, -.62F, -.53F, -.64F, 1.24F, 1.06F, 1.28F, mount);
+        var joint = body.addOrReplaceChild(name, CubeListBuilder.create(), mount);
         for (int i = 0; i < HEAD_TENTACLE_SECTIONS.length; i++) {
             float x = side * HEAD_TENTACLE_SECTIONS[i][0];
             float y = HEAD_TENTACLE_SECTIONS[i][1];
