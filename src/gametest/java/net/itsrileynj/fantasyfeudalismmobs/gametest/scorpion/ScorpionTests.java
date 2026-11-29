@@ -50,19 +50,26 @@ public final class ScorpionTests {
     public static void crystapidRequiresAmethystOrGeodeInteriorInCoveredCaves(GameTestHelper h) {
         var pos=h.absolutePos(new BlockPos(8,2,8));var level=h.getLevel();var type=ScorpionModule.CRYSTAPID.get();
         h.setBlock(8,1,8,Blocks.STONE);h.setBlock(8,7,8,Blocks.STONE);h.setBlock(11,2,8,Blocks.LAVA);
-        h.runAfterDelay(3,()->{
-            h.assertTrue(!SpawnPlacements.checkSpawnRules(type,level,MobSpawnType.NATURAL,pos,level.random),"A lava-only cave no longer qualifies");
-            for(var floor:List.of(Blocks.AMETHYST_BLOCK,Blocks.BUDDING_AMETHYST)) {
-                h.setBlock(8,1,8,floor);
-                h.assertTrue(SpawnPlacements.checkSpawnRules(type,level,MobSpawnType.NATURAL,pos,level.random),"Amethyst cave floors qualify, including placed blocks");
-            }
-            h.setBlock(8,1,8,Blocks.CALCITE);h.setBlock(6,2,8,Blocks.AMETHYST_BLOCK);h.setBlock(10,2,8,Blocks.BUDDING_AMETHYST);
-            h.assertTrue(SpawnPlacements.checkSpawnRules(type,level,MobSpawnType.NATURAL,pos,level.random),"An enclosed amethyst and calcite geode interior qualifies on calcite");
-            h.setBlock(6,2,8,Blocks.STONE);
-            h.assertTrue(!SpawnPlacements.checkSpawnRules(type,level,MobSpawnType.NATURAL,pos,level.random),"One isolated crystal side does not make an ordinary cave a geode");
-            h.setBlock(8,1,8,Blocks.AMETHYST_BLOCK);h.setBlock(8,7,8,Blocks.AIR);
-        });
-        h.runAfterDelay(7,()->{h.assertTrue(!SpawnPlacements.checkSpawnRules(type,level,MobSpawnType.NATURAL,pos,level.random),"Exposed surface amethyst is excluded");h.succeed();});
+        h.startSequence()
+                .thenWaitUntil(() -> h.assertTrue(!level.canSeeSky(pos), "The cave roof has blocked skylight"))
+                .thenExecute(() -> {
+                    h.assertTrue(!SpawnPlacements.checkSpawnRules(type,level,MobSpawnType.NATURAL,pos,level.random),"A lava-only cave no longer qualifies");
+                    for(var floor:List.of(Blocks.AMETHYST_BLOCK,Blocks.BUDDING_AMETHYST)) {
+                        h.setBlock(8,1,8,floor);
+                        h.assertTrue(SpawnPlacements.checkSpawnRules(type,level,MobSpawnType.NATURAL,pos,level.random),"Amethyst cave floors qualify, including placed blocks");
+                    }
+                    h.setBlock(8,1,8,Blocks.CALCITE);h.setBlock(6,2,8,Blocks.AMETHYST_BLOCK);h.setBlock(10,2,8,Blocks.BUDDING_AMETHYST);
+                    h.assertTrue(SpawnPlacements.checkSpawnRules(type,level,MobSpawnType.NATURAL,pos,level.random),"An enclosed amethyst and calcite geode interior qualifies on calcite");
+                    h.setBlock(6,2,8,Blocks.STONE);
+                    h.assertTrue(!SpawnPlacements.checkSpawnRules(type,level,MobSpawnType.NATURAL,pos,level.random),"One isolated crystal side does not make an ordinary cave a geode");
+                    h.setBlock(8,1,8,Blocks.AMETHYST_BLOCK);h.setBlock(8,7,8,Blocks.AIR);
+                })
+                .thenWaitUntil(() -> {
+                    h.assertTrue(level.canSeeSky(pos), "The opened cave is exposed to the sky");
+                    h.assertTrue(!SpawnPlacements.checkSpawnRules(type, level, MobSpawnType.NATURAL, pos, level.random),
+                            "Exposed surface amethyst is excluded");
+                })
+                .thenSucceed();
     }
     @GameTest(template="test_root_worm",batch="scorpion_daylight")
     public static void normalScorpionIsPassiveByDayAndCancelsItsStingAtDawn(GameTestHelper h) {
