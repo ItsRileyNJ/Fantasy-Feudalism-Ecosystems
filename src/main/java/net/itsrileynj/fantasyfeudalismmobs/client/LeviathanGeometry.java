@@ -11,6 +11,26 @@ import net.minecraft.client.model.geom.builders.PartDefinition;
 
 /** Native layer built from the supplied Leviathian Blockbench geometry. */
 final class LeviathanGeometry {
+    // Rise off the cheek and flatten the upward arc toward the tip.
+    private static final float[][] HEAD_TENTACLE_SECTIONS = {
+            {.92F, -1.46F, 2.35F, 1.5F},
+            {.58F, -1.20F, 2.75F, 1.27F},
+            {.37F, -.94F, 3F, 1.03F},
+            {.24F, -.73F, 3F, .80F},
+            {.10F, -.49F, 2.8F, .59F},
+            {.06F, -.26F, 2.4F, .39F},
+            {.04F, -.09F, 2.1F, .21F}
+    };
+
+    private static final float[] HEAD_TENTACLE_REST_PITCH = new float[HEAD_TENTACLE_SECTIONS.length];
+
+    static {
+        for (int i = 0; i < HEAD_TENTACLE_SECTIONS.length; i++) {
+            float[] section = HEAD_TENTACLE_SECTIONS[i];
+            HEAD_TENTACLE_REST_PITCH[i] = (float) -Math.atan2(section[1], Math.hypot(section[0], section[2]));
+        }
+    }
+
     private LeviathanGeometry() {}
 
     static LayerDefinition layer() {
@@ -180,29 +200,23 @@ final class LeviathanGeometry {
     private static void headTentacle(PartDefinition body, String name, float side, int v) {
         var joint = body.addOrReplaceChild(name, CubeListBuilder.create(),
                 PartPose.offset(side * 4F, -3.25F, -10.8F));
-        // Rise sharply off the cheek, then flatten toward the raised tip.
-        float[][] sections = {
-                {.92F, -1.46F, 2.35F, 1.5F},
-                {.58F, -1.20F, 2.75F, 1.27F},
-                {.37F, -.94F, 3F, 1.03F},
-                {.24F, -.73F, 3F, .80F},
-                {.10F, -.49F, 2.8F, .59F},
-                {.06F, -.26F, 2.4F, .39F},
-                {.04F, -.09F, 2.1F, .21F}
-        };
-        for (int i = 0; i < sections.length; i++) {
-            float x = side * sections[i][0];
-            float y = sections[i][1];
-            float z = sections[i][2];
-            float width = sections[i][3];
+        for (int i = 0; i < HEAD_TENTACLE_SECTIONS.length; i++) {
+            float x = side * HEAD_TENTACLE_SECTIONS[i][0];
+            float y = HEAD_TENTACLE_SECTIONS[i][1];
+            float z = HEAD_TENTACLE_SECTIONS[i][2];
+            float width = HEAD_TENTACLE_SECTIONS[i][3];
             float height = width * .72F;
             float length = (float) Math.sqrt(x * x + y * y + z * z);
-            float pitch = (float) -Math.atan2(y, Math.hypot(x, z));
+            float pitch = headTentacleRestPitch(i);
             float yaw = (float) Math.atan2(x, z);
             cube(joint, "sweep", (i + 1) * 64, v, -width / 2F, -height / 2F, -.12F,
                     width, height, length + .24F, PartPose.offsetAndRotation(0F, 0F, 0F, pitch, yaw, 0F));
-            if (i + 1 < sections.length) joint = tentacleJoint(joint, i + 1, x, y, z);
+            if (i + 1 < HEAD_TENTACLE_SECTIONS.length) joint = tentacleJoint(joint, i + 1, x, y, z);
         }
+    }
+
+    static float headTentacleRestPitch(int joint) {
+        return HEAD_TENTACLE_REST_PITCH[joint];
     }
 
     private static PartDefinition tentacleJoint(PartDefinition parent, int index, float x, float y, float z) {

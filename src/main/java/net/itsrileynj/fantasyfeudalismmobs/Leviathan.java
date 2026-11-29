@@ -78,6 +78,8 @@ public final class Leviathan extends WaterAnimal implements Enemy {
     private Vec3 previousSwimPosition;
     private float swimSpeed;
     private float swimAcceleration;
+    private float previousTentaclePull;
+    private float tentaclePull;
     private float curveVelocity;
     // These channels are updated per entity, so each lobe and fin keeps its own momentum.
     private final SwimSpring leftFinDrag = new SwimSpring(.25F, .67F);
@@ -168,6 +170,15 @@ public final class Leviathan extends WaterAnimal implements Enemy {
         swimSpeed = Mth.lerp(.40F, swimSpeed, (float) Math.min(movement.length(), LUNGE_SPEED));
         swimAcceleration = Mth.lerp(.40F, swimAcceleration, swimSpeed - previousSpeed);
         Vec3 forward = Vec3.directionFromRotation(getXRot(), swimHeading);
+        previousTentaclePull = tentaclePull;
+        if (huntPhase() == LUNGE || huntPhase() == SNAP) {
+            // The mounts move with the fish. The rest of each tentacle only
+            // straightens once the body has pulled forward through the water.
+            float advance = (float) Mth.clamp(movement.dot(forward), 0, LUNGE_SPEED);
+            tentaclePull = Math.min(5.75F, tentaclePull + advance);
+        } else {
+            tentaclePull = Mth.approach(tentaclePull, 0F, .46F);
+        }
         Vec3 sideways = Vec3.directionFromRotation(0, swimHeading + 90F);
         float sideSlip = Mth.clamp((float) movement.dot(sideways) * 2F, -1F, 1F);
         float lift = Mth.clamp((float) (movement.y - forward.y * swimSpeed) * 2F, -1F, 1F);
@@ -196,6 +207,10 @@ public final class Leviathan extends WaterAnimal implements Enemy {
 
     public float finDrag(float side, float partialTick) {
         return (side < 0 ? leftFinDrag : rightFinDrag).sample(partialTick);
+    }
+
+    public float tentaclePull(float partialTick) {
+        return Mth.lerp(partialTick, previousTentaclePull, tentaclePull);
     }
 
     public float tentacleDrag(float side, float partialTick) {
