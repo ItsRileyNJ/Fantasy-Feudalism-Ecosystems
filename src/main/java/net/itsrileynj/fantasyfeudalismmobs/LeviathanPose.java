@@ -58,6 +58,13 @@ public final class LeviathanPose {
         float turn = tailTurn(fish, partialTick);
         float roll = Math.copySign(MAX_TAIL_ROLL * rollWeight(turn), turn);
         float tailStrokeBoost = straightStrokeBoost(turn);
+        // The rest pose rises toward the tail. Carry the falling stroke past
+        // that baseline across the whole chain, even at slow patrol speeds.
+        float falling = Math.max(0F, Mth.cos(stroke - 5.50F));
+        float moving = Mth.clamp(fish.swimSpeed(partialTick) / .075F, 0F, 1F);
+        float kickSpeed = Mth.clamp((amplitude - .08F) / .25F, 0F, 1F);
+        float drop = falling * falling * moving * (1F - rollWeight(turn))
+                * Mth.lerp(kickSpeed, .064F, .030F);
         float totalBend = 0F;
         for (int index = 0; index < SPINE.size(); index++) {
             Joint joint = SPINE.get(index);
@@ -71,6 +78,7 @@ public final class LeviathanPose {
                 float towardTip = (float) (index - 1) / (SPINE.size() - 2);
                 strokePitch -= strength * .24F * towardTip * downstrokeWeight(wave);
                 strokePitch *= tailStrokeBoost;
+                strokePitch -= drop * (.35F + .65F * towardTip);
             }
             float pitch = joint.restPitch() + strokePitch + pushOff * .20F;
             float yaw = curve * joint.turn();

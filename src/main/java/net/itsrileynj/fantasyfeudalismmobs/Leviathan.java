@@ -89,6 +89,7 @@ public final class Leviathan extends WaterAnimal implements Enemy {
     private float previousWanderSwayWeight;
     private Vec3 previousSwimPosition;
     private float swimSpeed;
+    private float previousSwimSpeed;
     private float swimAcceleration;
     private float previousTentaclePull;
     private float tentaclePull;
@@ -179,9 +180,9 @@ public final class Leviathan extends WaterAnimal implements Enemy {
         Vec3 position = position();
         Vec3 movement = previousSwimPosition == null ? Vec3.ZERO : position.subtract(previousSwimPosition);
         previousSwimPosition = position;
-        float previousSpeed = swimSpeed;
+        previousSwimSpeed = swimSpeed;
         swimSpeed = Mth.lerp(.40F, swimSpeed, (float) Math.min(movement.length(), LUNGE_SPEED));
-        swimAcceleration = Mth.lerp(.40F, swimAcceleration, swimSpeed - previousSpeed);
+        swimAcceleration = Mth.lerp(.40F, swimAcceleration, swimSpeed - previousSwimSpeed);
         previousWanderSwayWeight = wanderSwayWeight;
         float swayWeight = entityData.get(WANDERING) ? Mth.clamp(swimSpeed / .08F, 0F, 1F) : 0F;
         wanderSwayWeight = Mth.lerp(.22F, wanderSwayWeight, swayWeight);
@@ -277,6 +278,10 @@ public final class Leviathan extends WaterAnimal implements Enemy {
     public float wanderSway(float partialTick) {
         float weight = Mth.lerp(partialTick, previousWanderSwayWeight, wanderSwayWeight);
         return Mth.sin(swimStroke(partialTick)) * weight;
+    }
+
+    public float swimSpeed(float partialTick) {
+        return Mth.lerp(partialTick, previousSwimSpeed, swimSpeed);
     }
 
     public float swimAmplitude(float partialTick) {
