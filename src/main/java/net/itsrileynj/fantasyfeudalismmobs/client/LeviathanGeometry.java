@@ -168,15 +168,24 @@ final class LeviathanGeometry {
     }
 
     private static void fluke(PartDefinition tailTip, String name, float x, int u) {
-        int length = LeviathanPose.FLUKE_SECTION_LENGTH;
-        var faces = Set.of(Direction.UP, Direction.DOWN);
-        // Preserve the original UVs while splitting the blade at the flex joint.
-        var blade = tailTip.addOrReplaceChild(name, CubeListBuilder.create()
-                .texOffs(u + length, 416 + length).addBox(x, 0F, 0F, 10F, 0F, length, faces),
+        int rootLength = LeviathanPose.FLUKE_ROOT_LENGTH;
+        int middleLength = LeviathanPose.FLUKE_MIDDLE_LENGTH;
+        int endLength = LeviathanPose.FLUKE_END_LENGTH;
+        int totalLength = rootLength + middleLength + endLength;
+        // Each joint uses its original strip of the same continuous fluke texture.
+        var blade = flukeSection(tailTip, name, x, u, totalLength, 0, rootLength,
                 PartPose.offsetAndRotation(0F, 0F, 5.85F, -.215F, 0F, 0F));
-        blade.addOrReplaceChild("flex_tip", CubeListBuilder.create()
-                .texOffs(u + length, 416).addBox(x, 0F, 0F, 10F, 0F, length, faces),
-                PartPose.offset(0F, 0F, length));
+        var middle = flukeSection(blade, "flex_tip", x, u, totalLength, rootLength, middleLength,
+                PartPose.offset(0F, 0F, rootLength));
+        flukeSection(middle, "flex_end", x, u, totalLength, rootLength + middleLength, endLength,
+                PartPose.offset(0F, 0F, middleLength));
+    }
+
+    private static PartDefinition flukeSection(PartDefinition parent, String name, float x, int u,
+                                               int totalLength, int start, int length, PartPose pose) {
+        return parent.addOrReplaceChild(name, CubeListBuilder.create()
+                .texOffs(u + totalLength - length, 416 + totalLength - start - length)
+                .addBox(x, 0F, 0F, 10F, 0F, length, Set.of(Direction.UP, Direction.DOWN)), pose);
     }
 
     private static void tentacle(PartDefinition jaw, String name, float side, int v) {

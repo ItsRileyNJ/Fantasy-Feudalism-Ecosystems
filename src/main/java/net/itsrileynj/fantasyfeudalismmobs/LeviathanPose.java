@@ -9,7 +9,9 @@ public final class LeviathanPose {
     public static final float SCALE = 3F;
     public static final float BODY_ORIGIN_Y = 18F;
     public static final float PECTORAL_HINGE_X = 3.65F;
-    public static final int FLUKE_SECTION_LENGTH = 11;
+    public static final int FLUKE_ROOT_LENGTH = 11;
+    public static final int FLUKE_MIDDLE_LENGTH = 6;
+    public static final int FLUKE_END_LENGTH = 5;
     private static final float MAX_TAIL_ROLL = 72F * Mth.DEG_TO_RAD;
     private static final float WANDER_SWAY_YAW = 4F * Mth.DEG_TO_RAD;
     private static final float WANDER_SWAY_ROLL = 2.5F * Mth.DEG_TO_RAD;
@@ -65,7 +67,11 @@ public final class LeviathanPose {
             float pushOff = tailPushOff(pushOffAge - index * .34F) * joint.stroke();
             // Pitch drives the horizontal flukes. Yaw carries the turn down the spine.
             float strokePitch = Mth.sin(wave) * strength * .65F;
-            if (index >= 2) strokePitch *= tailStrokeBoost;
+            if (index >= 2) {
+                float towardTip = (float) (index - 1) / (SPINE.size() - 2);
+                strokePitch -= strength * .24F * towardTip * downstrokeWeight(wave);
+                strokePitch *= tailStrokeBoost;
+            }
             float pitch = joint.restPitch() + strokePitch + pushOff * .20F;
             float yaw = curve * joint.turn();
             angles[index].set(pitch, yaw, roll * joint.rollShare());
@@ -108,10 +114,23 @@ public final class LeviathanPose {
     public static float flukeTipPitch(Leviathan fish, float side, float partialTick) {
         float wave = flukeWave(fish, side, partialTick);
         float turn = tailTurn(fish, partialTick);
-        // The inner blade starts the stroke. Its tip trails the kick and
-        // unloads just after the blade reverses direction.
-        float flex = -Mth.cos(wave - .48F) * fish.swimAmplitude(partialTick) * 1.05F;
+        float amplitude = fish.swimAmplitude(partialTick);
+        float flex = amplitude * (-1.05F * Mth.cos(wave - .48F) + .34F * downstrokeWeight(wave));
         return flex * (1F - .65F * Math.abs(turn));
+    }
+
+    public static float flukeEndPitch(Leviathan fish, float side, float partialTick) {
+        float wave = flukeWave(fish, side, partialTick);
+        float turn = tailTurn(fish, partialTick);
+        // The end holds back as the tail starts down, then bends through
+        // the lower half of the stroke as the load reaches it.
+        float flex = Mth.sin(wave - .48F) * downstrokeWeight(wave) * fish.swimAmplitude(partialTick);
+        return flex * 1.15F * (1F - .65F * Math.abs(turn));
+    }
+
+    private static float downstrokeWeight(float wave) {
+        float load = Math.max(0F, -Mth.cos(wave));
+        return load * load;
     }
 
     private static float flukeWave(Leviathan fish, float side, float partialTick) {
