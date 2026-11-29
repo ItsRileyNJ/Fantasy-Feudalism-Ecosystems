@@ -81,6 +81,7 @@ final class LeviathanModel extends HierarchicalModel<Leviathan> {
         float partialTick = Mth.clamp(age - fish.tickCount, 0, 1);
         float stroke = fish.swimStroke(partialTick);
         float amplitude = fish.swimAmplitude(partialTick);
+        float pushOffAge = fish.pushOffTick() - 1F + partialTick;
         body.xRot = Mth.lerp(partialTick, fish.xRotO, fish.getXRot()) * Mth.DEG_TO_RAD;
         float bank = -fish.swimCurve(0, partialTick) * .27F;
         body.zRot = bank + Mth.sin(stroke - .5F) * amplitude * .13F;
@@ -93,7 +94,8 @@ final class LeviathanModel extends HierarchicalModel<Leviathan> {
             float jointStroke = stroke + .8F - joint * .43F;
             float strength = amplitude * STROKE_STRENGTHS[joint] * (1F - .72F * Math.abs(curve));
             ModelPart section = spine[joint];
-            section.yRot = curve * SHARP_TURN_ANGLES[joint] + Mth.sin(jointStroke) * strength;
+            float pushOff = tailPushOff(pushOffAge - joint * .34F) * STROKE_STRENGTHS[joint];
+            section.yRot = curve * SHARP_TURN_ANGLES[joint] + Mth.sin(jointStroke) * strength + pushOff * .56F;
             section.xRot += Mth.cos(jointStroke) * strength * .28F;
             totalBend += Math.abs(section.yRot);
         }
@@ -110,6 +112,9 @@ final class LeviathanModel extends HierarchicalModel<Leviathan> {
         }
         animateFluke(leftFluke, -1F, fish.flukeDrag(-1F, partialTick), stroke, amplitude);
         animateFluke(rightFluke, 1F, fish.flukeDrag(1F, partialTick), stroke, amplitude);
+        float flukePushOff = tailPushOff(pushOffAge - spine.length * .34F);
+        leftFluke.xRot += flukePushOff * .19F;
+        rightFluke.xRot -= flukePushOff * .19F;
         float flare = fish.flare(0, partialTick);
         animateFin(leftFin, -1F, fish.finDrag(-1F, partialTick), stroke, amplitude, flare);
         animateFin(rightFin, 1F, fish.finDrag(1F, partialTick), stroke, amplitude, flare);
@@ -119,6 +124,12 @@ final class LeviathanModel extends HierarchicalModel<Leviathan> {
         upperJaw.xRot = -.34F * gape;
         animateTentacle(leftTentacle, fish, -1F, partialTick, stroke, amplitude, gape, flare);
         animateTentacle(rightTentacle, fish, 1F, partialTick, stroke, amplitude, gape, flare);
+    }
+
+    private static float tailPushOff(float age) {
+        // Load to one side, then sweep across and taper into the normal swim cycle.
+        float time = Mth.clamp(age, 0F, 11F);
+        return Mth.sin(time * .58F) * Mth.sin(time * (Mth.PI / 11F));
     }
 
     private static void animateFin(ModelPart fin, float side, float drag, float stroke,

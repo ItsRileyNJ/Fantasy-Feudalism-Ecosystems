@@ -25,6 +25,9 @@ import net.minecraft.world.phys.Vec3;
 public final class Leviathan extends WaterAnimal implements Enemy {
     public static final byte CIRCLE = 0, STARE = 1, LUNGE = 2, SNAP = 3;
     private static final int STARE_TICKS = 44;
+    private static final int PUSH_OFF_TICKS = 9;
+    private static final int PUSH_OFF_LOAD_TICKS = 4;
+    private static final int PUSH_OFF_FOLLOW_THROUGH_TICKS = 7;
     private static final int FLARE_TICKS = 34;
     private static final int FLARE_FOLLOW_THROUGH_TICKS = 6;
     private static final float FLARE_OPEN_STEP = 1F / 45F;
@@ -32,6 +35,7 @@ public final class Leviathan extends WaterAnimal implements Enemy {
     private static final int CIRCLE_TICKS = 80;
     private static final double ORBIT_RADIUS = 20;
     private static final double CRUISE_SPEED = .17;
+    private static final double PUSH_OFF_SPEED = .14;
     private static final double LUNGE_SPEED = 1.30;
     private static final double MOUTH_OFFSET = 4.25;
     private static final float CRUISE_TURN_SPEED = 3.2F;
@@ -40,6 +44,8 @@ public final class Leviathan extends WaterAnimal implements Enemy {
             SynchedEntityData.defineId(Leviathan.class, EntityDataSerializers.BYTE);
     private static final EntityDataAccessor<Boolean> FLARING =
             SynchedEntityData.defineId(Leviathan.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Byte> PUSH_OFF_TICK =
+            SynchedEntityData.defineId(Leviathan.class, EntityDataSerializers.BYTE);
 
     private int phaseTicks;
     private int scanDelay;
@@ -90,6 +96,7 @@ public final class Leviathan extends WaterAnimal implements Enemy {
         super.defineSynchedData(builder);
         builder.define(PHASE, CIRCLE);
         builder.define(FLARING, false);
+        builder.define(PUSH_OFF_TICK, (byte) 0);
     }
 
     public byte huntPhase() {
@@ -98,6 +105,10 @@ public final class Leviathan extends WaterAnimal implements Enemy {
 
     public boolean isFlaring() {
         return entityData.get(FLARING);
+    }
+
+    public int pushOffTick() {
+        return entityData.get(PUSH_OFF_TICK);
     }
 
     @Override
@@ -243,6 +254,7 @@ public final class Leviathan extends WaterAnimal implements Enemy {
     private void enter(byte phase) {
         entityData.set(PHASE, phase);
         entityData.set(FLARING, false);
+        if (phase != LUNGE) entityData.set(PUSH_OFF_TICK, (byte) 0);
         phaseTicks = 0;
         previousMouth = null;
     }
@@ -336,8 +348,8 @@ public final class Leviathan extends WaterAnimal implements Enemy {
 
     private void stare(Player prey) {
         Vec3 aim = aimAt(prey);
-        setDeltaMovement(getDeltaMovement().scale(.22));
         if (aim.lengthSqr() > 25 * 25 || !hasLineOfSight(prey)) {
+            setDeltaMovement(getDeltaMovement().scale(.22));
             enter(CIRCLE);
             return;
         }
@@ -346,6 +358,17 @@ public final class Leviathan extends WaterAnimal implements Enemy {
         if (headingError > 5F) phaseTicks = 0;
         if (phaseTicks < STARE_TICKS) {
             entityData.set(FLARING, phaseTicks >= STARE_TICKS - FLARE_TICKS);
+            int pushTick = Math.max(0, phaseTicks - (STARE_TICKS - PUSH_OFF_TICKS - 1));
+            entityData.set(PUSH_OFF_TICK, (byte) pushTick);
+
+            // Give the tail time to load before the power stroke moves the body.
+            Vec3 step = getDeltaMovement().scale(.22);
+            if (pushTick > PUSH_OFF_LOAD_TICKS) {
+                double progress = (double) (pushTick - PUSH_OFF_LOAD_TICKS) / (PUSH_OFF_TICKS - PUSH_OFF_LOAD_TICKS);
+                Vec3 thrust = aim.normalize().scale(PUSH_OFF_SPEED * progress);
+                step = canSwim(thrust) ? thrust : Vec3.ZERO;
+            }
+            setDeltaMovement(step);
             return;
         }
         charge = aim.normalize();
@@ -353,6 +376,11 @@ public final class Leviathan extends WaterAnimal implements Enemy {
     }
 
     private void lunge(Player prey) {
+        if (phaseTicks <= PUSH_OFF_FOLLOW_THROUGH_TICKS) {
+            entityData.set(PUSH_OFF_TICK, (byte) (PUSH_OFF_TICKS + phaseTicks));
+        } else {
+            entityData.set(PUSH_OFF_TICK, (byte) 0);
+        }
         Vec3 aim = aimAt(prey);
         double speed = Math.min(LUNGE_SPEED, .20 + .23 * phaseTicks);
         // Lead a moving swimmer, then steer through the water with limited

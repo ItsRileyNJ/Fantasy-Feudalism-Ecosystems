@@ -52,8 +52,18 @@ public final class LeviathanTests {
                     seen.stareTicks++;
                     if (fish.isFlaring()) seen.flareTicks++;
                     seen.flaredLastTick = fish.isFlaring();
-                    seen.maximumStareMotion = Math.max(seen.maximumStareMotion, fish.getDeltaMovement().length());
                     var direction = player.position().subtract(fish.position()).multiply(1, 0, 1).normalize();
+                    int pushTick = fish.pushOffTick();
+                    double motion = fish.getDeltaMovement().length();
+                    if (pushTick == 0) {
+                        seen.maximumStareMotion = Math.max(seen.maximumStareMotion, motion);
+                    } else {
+                        if (pushTick == 1) seen.pushOffStart = fish.position();
+                        if (motion > .01 && seen.firstThrustTick == 0) seen.firstThrustTick = pushTick;
+                        if (seen.pushOffStart != null) {
+                            seen.forwardPush = fish.position().subtract(seen.pushOffStart).dot(direction);
+                        }
+                    }
                     if (seen.stareTicks >= 6) seen.facing = Vec3.directionFromRotation(0, fish.getYRot()).dot(direction);
                 }
             }
@@ -73,7 +83,9 @@ public final class LeviathanTests {
                             + ", bite " + seen.bit + ", fish " + fish.position() + " (water " + fish.isInWater()
                             + "), prey " + player.position() + " (water " + player.isInWater() + ")");
             h.assertTrue(seen.stareTicks >= 43 && seen.maximumStareMotion < .05 && seen.facing > .95,
-                    "The fish faces the player without drifting for at least two seconds");
+                    "The fish pauses facing the player before the tail push-off");
+            h.assertTrue(seen.firstThrustTick > 1 && seen.forwardPush > .25 && seen.forwardPush < .8,
+                    "The tail starts moving before a small forward push during the windup");
             h.assertTrue(seen.maximumLungeSpeed > .95 && seen.preyStrafe > 2
                             && player.getHealth() > 0 && player.getHealth() < 12,
                     "The fish accelerates and bites a player strafing across its initial charge line");
@@ -100,6 +112,9 @@ public final class LeviathanTests {
         boolean flaredOutsideStare;
         double facing;
         double maximumStareMotion;
+        Vec3 pushOffStart;
+        int firstThrustTick;
+        double forwardPush;
         double maximumLungeSpeed;
         double preyStrafe;
     }
