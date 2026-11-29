@@ -107,6 +107,8 @@ final class LeviathanGeometry {
         cube(jaw, "right_ventral_mount", 320, 64, 1.59F, 1.30F, -4F, 1.05F, 2.01F, 1.42F, PartPose.ZERO);
         tentacle(jaw, "leftVentral", -1F, 384);
         tentacle(jaw, "rightVentral", 1F, 416);
+        headTentacle(body, "leftHeadTentacle", -1F, 384);
+        headTentacle(body, "rightHeadTentacle", 1F, 416);
         leftFin.addOrReplaceChild("pectoral_web", CubeListBuilder.create()
                 .texOffs(64, 0).addBox(-13F, 0F, 0F, 13F, 0F, 15F, Set.of(Direction.UP, Direction.DOWN)),
                 PartPose.ZERO);
@@ -173,6 +175,34 @@ final class LeviathanGeometry {
                 PartPose.offsetAndRotation(0F, 0F, 0F, -.052192F, -side * .122195F, 0F));
         cube(sixth, "sweep", 448, v, -.07F, -.06F, -.11F, .14F, .12F, 4.374323F,
                 PartPose.offsetAndRotation(0F, 0F, 0F, .052982F, -side * .268366F, 0F));
+    }
+
+    private static void headTentacle(PartDefinition body, String name, float side, int v) {
+        var joint = body.addOrReplaceChild(name, CubeListBuilder.create(),
+                PartPose.offset(side * 4F, -3.25F, -10.8F));
+        // Lay the rest pose back along the flank, tapering up toward the tip.
+        float[][] sections = {
+                {.92F, -.08F, 2.35F, 1.5F},
+                {.58F, -.22F, 2.75F, 1.27F},
+                {.37F, -.45F, 3F, 1.03F},
+                {.24F, -.73F, 3F, .80F},
+                {.10F, -.96F, 2.8F, .59F},
+                {.06F, -1.22F, 2.4F, .39F},
+                {.04F, -1.51F, 2.1F, .21F}
+        };
+        for (int i = 0; i < sections.length; i++) {
+            float x = side * sections[i][0];
+            float y = sections[i][1];
+            float z = sections[i][2];
+            float width = sections[i][3];
+            float height = width * .72F;
+            float length = (float) Math.sqrt(x * x + y * y + z * z);
+            float pitch = (float) -Math.atan2(y, Math.hypot(x, z));
+            float yaw = (float) Math.atan2(x, z);
+            cube(joint, "sweep", (i + 1) * 64, v, -width / 2F, -height / 2F, -.12F,
+                    width, height, length + .24F, PartPose.offsetAndRotation(0F, 0F, 0F, pitch, yaw, 0F));
+            if (i + 1 < sections.length) joint = tentacleJoint(joint, i + 1, x, y, z);
+        }
     }
 
     private static PartDefinition tentacleJoint(PartDefinition parent, int index, float x, float y, float z) {

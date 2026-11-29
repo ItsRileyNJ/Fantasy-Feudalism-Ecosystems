@@ -11,6 +11,7 @@ import org.joml.Vector3f;
 final class LeviathanModel extends HierarchicalModel<Leviathan> {
     private static final int[] TENTACLE_DELAYS = {0, 1, 2, 4, 6, 8, 9};
     private static final float[] TENTACLE_SPREAD = {.32F, .58F, .88F, 1.15F, 1.43F, 1.67F, 1.89F};
+    private static final float[] HEAD_TENTACLE_SWEEP = {.20F, .36F, .52F, .69F, .86F, 1.02F, 1.16F};
 
     private final ModelPart root;
     private final ModelPart body;
@@ -28,6 +29,8 @@ final class LeviathanModel extends HierarchicalModel<Leviathan> {
     private final ModelPart rightFin;
     private final ModelPart[] leftTentacle;
     private final ModelPart[] rightTentacle;
+    private final ModelPart[] leftHeadTentacle;
+    private final ModelPart[] rightHeadTentacle;
 
     LeviathanModel(ModelPart root) {
         super(RenderType::entityTranslucentCull);
@@ -54,6 +57,8 @@ final class LeviathanModel extends HierarchicalModel<Leviathan> {
         rightFin = body.getChild("rightFin");
         leftTentacle = tentacleChain(jaw.getChild("leftVentral"));
         rightTentacle = tentacleChain(jaw.getChild("rightVentral"));
+        leftHeadTentacle = tentacleChain(body.getChild("leftHeadTentacle"));
+        rightHeadTentacle = tentacleChain(body.getChild("rightHeadTentacle"));
     }
 
     private static ModelPart[] tentacleChain(ModelPart base) {
@@ -102,8 +107,8 @@ final class LeviathanModel extends HierarchicalModel<Leviathan> {
         throat.visible = gape > .12F;
         jaw.xRot = gape;
         upperJaw.xRot = -.34F * gape;
-        animateTentacle(leftTentacle, fish, -1F, partialTick, stroke, amplitude, gape, flare);
-        animateTentacle(rightTentacle, fish, 1F, partialTick, stroke, amplitude, gape, flare);
+        animateTentacle(leftTentacle, leftHeadTentacle, fish, -1F, partialTick, stroke, amplitude, gape, flare);
+        animateTentacle(rightTentacle, rightHeadTentacle, fish, 1F, partialTick, stroke, amplitude, gape, flare);
     }
 
     private static void applyAngles(ModelPart part, Vector3f angles) {
@@ -112,11 +117,13 @@ final class LeviathanModel extends HierarchicalModel<Leviathan> {
         part.zRot = angles.z;
     }
 
-    private static void animateTentacle(ModelPart[] chain, Leviathan fish, float side, float partialTick,
-                                        float stroke, float amplitude, float gape, float flare) {
+    private static void animateTentacle(ModelPart[] chain, ModelPart[] headChain, Leviathan fish, float side,
+                                        float partialTick, float stroke, float amplitude, float gape, float flare) {
         float drag = fish.tentacleDrag(side, partialTick);
         float previousYaw = 0F;
         float previousPitch = 0F;
+        float previousHeadYaw = 0F;
+        float previousHeadPitch = 0F;
         for (int joint = 0; joint < chain.length; joint++) {
             int delay = TENTACLE_DELAYS[joint];
             float opening = fish.flare(delay, partialTick);
@@ -124,7 +131,8 @@ final class LeviathanModel extends HierarchicalModel<Leviathan> {
             float distance = (float) joint / (chain.length - 1);
             float wake = fish.swimCurve(delay, partialTick) * side;
             float sway = Mth.sin(stroke - 1.6F - .45F * side - .5F * joint) * amplitude * .52F;
-            float outward = opening * TENTACLE_SPREAD[joint] + distance * (.3F * drift + .20F * wake - .33F * drag + sway);
+            float fluidMotion = distance * (.3F * drift + .20F * wake - .33F * drag + sway);
+            float outward = opening * TENTACLE_SPREAD[joint] + fluidMotion;
             float yaw = side * Mth.clamp(outward, -.10F * distance, TENTACLE_SPREAD[joint]);
             float pitch = Mth.clamp(-.37F * (fish.flare(delay / 2, partialTick) - opening)
                     + distance * (.18F * drift - .23F * drag + .15F * sway), -.38F, .12F);
@@ -134,6 +142,15 @@ final class LeviathanModel extends HierarchicalModel<Leviathan> {
             chain[joint].xRot = pitch - previousPitch;
             previousYaw = yaw;
             previousPitch = pitch;
+
+            // The head pair uses the same wave and drag, with pitch sweeping
+            // the trailing tip forward and yaw keeping it outside the cheek.
+            float headPitch = opening * HEAD_TENTACLE_SWEEP[joint] + .72F * pitch + .42F * fluidMotion;
+            float headYaw = side * Mth.clamp(.14F * fluidMotion, 0F, .13F);
+            headChain[joint].xRot = headPitch - previousHeadPitch;
+            headChain[joint].yRot = headYaw - previousHeadYaw;
+            previousHeadPitch = headPitch;
+            previousHeadYaw = headYaw;
         }
         // Undo the jaw's rotation at the mount so the trailing arm stays below it.
         chain[0].xRot -= gape + Mth.clamp(.05F + .17F * drag, 0F, .22F);
