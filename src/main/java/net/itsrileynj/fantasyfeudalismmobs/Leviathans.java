@@ -24,7 +24,7 @@ public final class Leviathans {
     public static final ResourceLocation ID = ResourceLocation.fromNamespaceAndPath(FantasyFeudalismMobs.MOD_ID, NAME);
     public static final DeferredHolder<EntityType<?>, EntityType<Leviathan>> ENTITY = FantasyFeudalismMobs.ENTITIES.register(NAME,
             () -> EntityType.Builder.of(Leviathan::new, MobCategory.MONSTER).sized(1.65F, 2.25F)
-                    .eyeHeight(1.42F).clientTrackingRange(10).updateInterval(2).build(ID.toString()));
+                    .eyeHeight(1.42F).clientTrackingRange(10).updateInterval(1).build(ID.toString()));
     public static final DeferredItem<DeferredSpawnEggItem> EGG =
             FantasyFeudalismMobs.ITEMS.register("leviathan_spawn_egg",
                     () -> new DeferredSpawnEggItem(ENTITY, 0x233044, 0xA6A0AB, new Item.Properties()));

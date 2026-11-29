@@ -58,7 +58,12 @@ public final class LeviathanTests {
                 }
             }
             if (fish.huntPhase() == Leviathan.LUNGE) {
-                if (!seen.bit) seen.flaredBeforeLunge |= seen.flaredLastTick;
+                if (!seen.bit) {
+                    seen.flaredBeforeLunge |= seen.flaredLastTick;
+                    // Cross the original charge line while the fish is in motion.
+                    player.teleportTo(playerPos.x, playerPos.y, player.getZ() + .18);
+                    seen.preyStrafe = player.getZ() - playerPos.z;
+                }
                 seen.maximumLungeSpeed = Math.max(seen.maximumLungeSpeed, fish.getDeltaMovement().length());
             }
             if (fish.huntPhase() == Leviathan.SNAP) seen.bit = true;
@@ -69,8 +74,9 @@ public final class LeviathanTests {
                             + "), prey " + player.position() + " (water " + player.isInWater() + ")");
             h.assertTrue(seen.stareTicks >= 43 && seen.maximumStareMotion < .05 && seen.facing > .95,
                     "The fish faces the player without drifting for at least two seconds");
-            h.assertTrue(seen.maximumLungeSpeed > .95 && player.getHealth() > 0 && player.getHealth() < 12,
-                    "The fish accelerates and lands a single bite before the next lunge");
+            h.assertTrue(seen.maximumLungeSpeed > .95 && seen.preyStrafe > 2
+                            && player.getHealth() > 0 && player.getHealth() < 12,
+                    "The fish accelerates and bites a player strafing across its initial charge line");
             h.assertTrue(seen.flaredBeforeLunge && !seen.flaredOutsideStare && seen.flareTicks == 34,
                     "The fish flares for the final thirty-four ticks before it lunges");
         });
@@ -95,5 +101,6 @@ public final class LeviathanTests {
         double facing;
         double maximumStareMotion;
         double maximumLungeSpeed;
+        double preyStrafe;
     }
 }

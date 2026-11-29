@@ -31,8 +31,8 @@ final class LeviathanGeometry {
         var tailTip = tailRearLink.addOrReplaceChild("tailTip", CubeListBuilder.create(),
                 PartPose.offsetAndRotation(0F, 0F, 3F, .125F, 0F, 0F));
         var tailTipLink = tailTip.addOrReplaceChild("tailTipLink", CubeListBuilder.create(), PartPose.offset(0F, 0F, 6F));
-        var rightFin = body.addOrReplaceChild("rightFin", CubeListBuilder.create(), PartPose.offsetAndRotation(2.65F, 0F, -5F, -0.1309F, 0F, 0.418879F));
-        var leftFin = body.addOrReplaceChild("leftFin", CubeListBuilder.create(), PartPose.offsetAndRotation(-2.65F, 0F, -5F, -0.1309F, 0F, -0.418879F));
+        var rightFin = body.addOrReplaceChild("rightFin", CubeListBuilder.create(), PartPose.offset(4F, -1.4F, -8F));
+        var leftFin = body.addOrReplaceChild("leftFin", CubeListBuilder.create(), PartPose.offset(-4F, -1.4F, -8F));
         // Overlap the short sections across each hinge so they stay joined in a bend.
         cube(shoulder, "shoulder_skin", 0, 0, -2F, -5F, -.9F, 4F, 6F, 6.65F, PartPose.ZERO);
         cube(shoulder, "right_shoulder", 0, 64, 2F, -3F, -.55F, 1F, 2F, 6.2F, PartPose.ZERO);
@@ -98,13 +98,15 @@ final class LeviathanGeometry {
         cube(jaw, "right_tooth_6", 320, 352, -0.14F, -0.67F, 0F, 0.28F, 0.94F, 0.25F, PartPose.offsetAndRotation(1.73F, 0F, -4.45F, 0.226893F, 0F, 0F));
         cube(jaw, "right_tooth_7", 384, 352, -0.14F, -0.31F, 0F, 0.28F, 0.58F, 0.25F, PartPose.offsetAndRotation(1.73F, 0F, -3.51F, -0.122173F, 0F, 0F));
         cube(jaw, "right_tooth_8", 448, 352, -0.14F, -0.46F, 0F, 0.28F, 0.73F, 0.25F, PartPose.offsetAndRotation(1.73F, 0F, -2.57F, -0.122173F, 0F, 0F));
+        cube(jaw, "left_ventral_mount", 320, 64, -2.64F, 1.30F, -4F, 1.05F, 2.01F, 1.42F, PartPose.ZERO);
+        cube(jaw, "right_ventral_mount", 320, 64, 1.59F, 1.30F, -4F, 1.05F, 2.01F, 1.42F, PartPose.ZERO);
         tentacle(jaw, "leftVentral", -1F, 384);
         tentacle(jaw, "rightVentral", 1F, 416);
         leftFin.addOrReplaceChild("pectoral_web", CubeListBuilder.create()
-                .texOffs(64, 0).addBox(-13F, 0F, -3F, 13F, 0F, 15F, Set.of(Direction.UP, Direction.DOWN)),
+                .texOffs(64, 0).addBox(-13F, 0F, 0F, 13F, 0F, 15F, Set.of(Direction.UP, Direction.DOWN)),
                 PartPose.ZERO);
         rightFin.addOrReplaceChild("pectoral_web", CubeListBuilder.create()
-                .texOffs(128, 0).addBox(0F, 0F, -3F, 13F, 0F, 15F, Set.of(Direction.UP, Direction.DOWN)),
+                .texOffs(128, 0).addBox(0F, 0F, 0F, 13F, 0F, 15F, Set.of(Direction.UP, Direction.DOWN)),
                 PartPose.ZERO);
         cube(tail, "body_section_0", 192, 0, -1.8F, -2.2F, -0.3F, 3.6F, 4.4F, 3.3F, PartPose.ZERO);
         cube(tail, "body_section_1", 256, 0, -1.5F, -1.9F, 2.8F, 3F, 3.8F, 3.2F, PartPose.ZERO);
@@ -122,25 +124,27 @@ final class LeviathanGeometry {
         bodyRibbons(body, 64, -5F, 5F);
         bodyRibbons(shoulder, 128, 0F, 6F);
         bodyRibbons(trunk, 192, 0F, 6F);
-        tailRibbons(tail, 0, 96, 64, 96, 7F);
-        tailRibbons(tailLink, 256, 448, 256, 480, 3F);
-        tailRibbons(tailMid, 128, 96, 192, 96, 8F);
-        tailRibbons(tailMidLink, 320, 448, 320, 480, 4F);
-        tailRibbons(tailRear, 256, 96, 320, 128, 8F);
-        tailRibbons(tailRearLink, 384, 448, 384, 480, 4F);
-        tailRibbons(tailTip, 384, 128, 448, 128, 7F);
-        tailRibbons(tailTipLink, 448, 448, 448, 480, 6F);
-        // Counter the tail's resting rise so the two lobes lie flat when the fish is level.
-        tailTipLink.addOrReplaceChild("tail_fin", CubeListBuilder.create()
-                .texOffs(0, 448).addBox(-10F, 0F, 0F, 20F, 0F, 22F, Set.of(Direction.UP, Direction.DOWN)),
-                PartPose.offsetAndRotation(0F, 0F, 3.5F, -.215F, 0F, 0F));
+        tailRibbons(tail, 0, 96, 64, 96, 7F, 2.15F);
+        tailRibbons(tailLink, 256, 448, 256, 480, 3F, 1.50F);
+        tailRibbons(tailMid, 128, 96, 192, 96, 8F, 1.37F);
+        tailRibbons(tailMidLink, 320, 448, 320, 480, 4F, 1.04F);
+        tailRibbons(tailRear, 256, 96, 320, 128, 8F, .93F);
+        tailRibbons(tailRearLink, 384, 448, 384, 480, 4F, .65F);
+        tailRibbons(tailTip, 384, 128, 448, 128, 7F, .55F);
+        tailRibbons(tailTipLink, 448, 448, 448, 480, 6F, .29F);
+        tailTipLink.addOrReplaceChild("left_fluke", CubeListBuilder.create()
+                .texOffs(10, 416).addBox(-10F, 0F, 0F, 10F, 0F, 22F, Set.of(Direction.UP, Direction.DOWN)),
+                PartPose.offsetAndRotation(0F, 0F, 5.85F, -.215F, 0F, 0F));
+        tailTipLink.addOrReplaceChild("right_fluke", CubeListBuilder.create()
+                .texOffs(74, 416).addBox(0F, 0F, 0F, 10F, 0F, 22F, Set.of(Direction.UP, Direction.DOWN)),
+                PartPose.offsetAndRotation(0F, 0F, 5.85F, -.215F, 0F, 0F));
         body.addOrReplaceChild("throat", CubeListBuilder.create()
                 .texOffs(0, 160).addBox(-2F, -2F, -14.02F, 4F, 4F, 0F, Set.of(Direction.NORTH)), PartPose.ZERO);
         return LayerDefinition.create(mesh, 512, 512);
     }
 
     private static void tentacle(PartDefinition jaw, String name, float side, int v) {
-        var base = jaw.addOrReplaceChild(name, CubeListBuilder.create(), PartPose.offset(side * 1.7F, .95F, -3.25F));
+        var base = jaw.addOrReplaceChild(name, CubeListBuilder.create(), PartPose.offset(side * 2.38F, 3.13F, -3.25F));
         base.addOrReplaceChild("web", CubeListBuilder.create()
                 .texOffs(0, v).addBox(Math.min(0F, side * 8F), 0F, 0F, 8F, 0F, 14F, Set.of(Direction.UP, Direction.DOWN)),
                 PartPose.offsetAndRotation(0F, 0F, 0F, -.32F, 0F, side * .43F));
@@ -180,13 +184,13 @@ final class LeviathanGeometry {
     }
 
     private static void tailRibbons(PartDefinition section, int dorsalU, int dorsalV,
-                                    int ventralU, int ventralV, float length) {
+                                    int ventralU, int ventralV, float length, float rootHeight) {
         section.addOrReplaceChild("dorsal_ribbon", CubeListBuilder.create()
                 .texOffs(dorsalU, dorsalV).addBox(0F, -11F, 0F, 0F, 11F, length, Set.of(Direction.WEST, Direction.EAST)),
-                PartPose.ZERO);
+                PartPose.offset(0F, -rootHeight, 0F));
         section.addOrReplaceChild("ventral_ribbon", CubeListBuilder.create()
                 .texOffs(ventralU, ventralV).addBox(0F, 0F, 0F, 0F, 11F, length, Set.of(Direction.WEST, Direction.EAST)),
-                PartPose.ZERO);
+                PartPose.offset(0F, rootHeight, 0F));
     }
 
     private static void cube(PartDefinition part, String name, int u, int v, float x, float y, float z,
