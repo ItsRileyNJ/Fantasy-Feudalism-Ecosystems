@@ -65,8 +65,8 @@ final class LeviathanGeometry {
         cube(trunk, "trunk_skin", 0, 0, -1.97F, -4.97F, -.9F, 3.94F, 5.94F, 6.9F, PartPose.ZERO);
         cube(trunk, "right_trunk", 0, 64, 1.96F, -2.96F, -.65F, 1F, 1.92F, 6.65F, PartPose.ZERO);
         cube(trunk, "left_trunk", 64, 64, -2.96F, -2.96F, -.65F, 1F, 1.92F, 6.65F, PartPose.ZERO);
-        cube(body, "original_20", 256, 64, -3F, -6F, -14F, 6F, 8F, 13F, PartPose.ZERO);
-        cube(jaw, "original_21", 320, 64, -2F, -0.025F, -11F, 4F, 2.025F, 10F, PartPose.ZERO);
+        cube(body, "original_20", 0, 448, -3F, -6F, -14F, 6F, 8F, 13F, PartPose.ZERO);
+        cube(jaw, "original_21", 0, 480, -2F, -0.025F, -11F, 4F, 2.025F, 10F, PartPose.ZERO);
         cube(body, "original_22", 384, 64, 3F, -3F, -14F, 1F, 2F, 13F, PartPose.ZERO);
         cube(body, "original_23", 448, 64, -4F, -3F, -14F, 1F, 2F, 13F, PartPose.ZERO);
         cube(body, "original_29", 320, 96, -0.5F, -10F, -9F, 1F, 4F, 4F, PartPose.ZERO);
