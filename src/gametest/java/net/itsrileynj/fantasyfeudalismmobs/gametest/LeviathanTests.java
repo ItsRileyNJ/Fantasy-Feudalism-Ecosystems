@@ -6,6 +6,8 @@ import java.util.UUID;
 import net.itsrileynj.fantasyfeudalismmobs.FantasyFeudalismMobs;
 import net.itsrileynj.fantasyfeudalismmobs.Leviathan;
 import net.itsrileynj.fantasyfeudalismmobs.Leviathans;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.gametest.framework.AfterBatch;
@@ -14,6 +16,9 @@ import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.CommonListenerCookie;
+import net.minecraft.world.entity.MobCategory;
+import net.minecraft.world.entity.MobSpawnType;
+import net.minecraft.world.entity.SpawnPlacements;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
@@ -24,6 +29,27 @@ import net.neoforged.neoforge.network.registration.NetworkRegistry;
 @GameTestHolder(FantasyFeudalismMobs.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class LeviathanTests {
+    @GameTest(template = "test_empty")
+    public static void leviathanRequiresManualSpawning(GameTestHelper h) {
+        var level = h.getLevel();
+        var type = Leviathans.ENTITY.get();
+        var pos = h.absolutePos(BlockPos.ZERO);
+        var random = level.getRandom();
+        h.assertFalse(SpawnPlacements.checkSpawnRules(type, level, MobSpawnType.NATURAL, pos, random),
+                "Natural Leviathan spawns must be rejected");
+        h.assertFalse(SpawnPlacements.checkSpawnRules(type, level, MobSpawnType.CHUNK_GENERATION, pos, random),
+                "Chunk generation must not spawn Leviathans");
+        h.assertTrue(SpawnPlacements.checkSpawnRules(type, level, MobSpawnType.SPAWN_EGG, pos, random)
+                        && SpawnPlacements.checkSpawnRules(type, level, MobSpawnType.COMMAND, pos, random),
+                "Spawn eggs and summon commands remain available");
+        for (var biome : level.registryAccess().registryOrThrow(Registries.BIOME)) {
+            h.assertFalse(biome.getMobSettings().getMobs(MobCategory.MONSTER).unwrap().stream()
+                            .anyMatch(spawn -> spawn.type == type),
+                    "Biome monster spawn lists must not include Leviathans");
+        }
+        h.succeed();
+    }
+
     @GameTest(template = "test_empty", batch = "leviathan_hunt", timeoutTicks = 380)
     public static void leviathanHuntPausesLungesBitesAndStartsAgain(GameTestHelper h) {
         for (int x = 1; x < 39; x++) for (int z = 1; z < 39; z++) {
