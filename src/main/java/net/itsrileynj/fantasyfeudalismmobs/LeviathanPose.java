@@ -12,6 +12,7 @@ public final class LeviathanPose {
     public static final int FLUKE_ROOT_LENGTH = 11;
     public static final int FLUKE_MIDDLE_LENGTH = 6;
     public static final int FLUKE_END_LENGTH = 5;
+    private static final float VERTICAL_STROKE_SCALE = .95F;
     private static final float MAX_TAIL_ROLL = 72F * Mth.DEG_TO_RAD;
     private static final float WANDER_SWAY_YAW = 4F * Mth.DEG_TO_RAD;
     private static final float WANDER_SWAY_ROLL = 2.5F * Mth.DEG_TO_RAD;
@@ -83,7 +84,7 @@ public final class LeviathanPose {
                 strokePitch *= tailStrokeBoost;
                 strokePitch -= drop * (.35F + .65F * towardTip);
             }
-            float pitch = joint.restPitch() + strokePitch + pushOff * .20F;
+            float pitch = joint.restPitch() + strokePitch * VERTICAL_STROKE_SCALE + pushOff * .20F;
             float yaw = curve * joint.turn();
             angles[index].set(pitch, yaw, roll * joint.rollShare());
             totalBend += Math.abs(yaw);
@@ -117,7 +118,7 @@ public final class LeviathanPose {
         float pushOff = tailPushOff(pushOffAge - SPINE.size() * .34F) * .19F;
         float sharedRoll = .24F * (fish.flukeDrag(1F, partialTick) - fish.flukeDrag(-1F, partialTick));
         float strokePitch = Mth.sin(wave) * amplitude * .6F * straightStrokeBoost(turn);
-        float pitch = -.215F + .43F * drag + strokePitch + pushOff;
+        float pitch = -.215F + .43F * drag + strokePitch * VERTICAL_STROKE_SCALE + pushOff;
         float roll = side * .48F * drag - sharedRoll * rollWeight(turn);
         angles.set(pitch, -side * .10F, roll);
     }
