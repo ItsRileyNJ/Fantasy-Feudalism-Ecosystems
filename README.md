@@ -1,12 +1,12 @@
 # Fantasy Feudalism - Ecosystems
 
-A NeoForge mod for **Minecraft 1.21.1**, **NeoForge 21.1.262**, and **Java 21**, implementing the mob changes in [the specification and confirmed answers](docs/SPECIFICATION.md).
+A NeoForge mod for **Minecraft 1.21.1**, **NeoForge 21.1.268**, and **Java 21**, implementing the mob changes in [the specification and confirmed answers](docs/SPECIFICATION.md).
 
 This repository contains only the Fantasy Feudalism - Ecosystems project, its build tools, tests, and documentation. Mercenaries is a separate mod: its implementation and JAR are not included. Optional compatibility patches and integration tests here belong to Mobs; the separate multiplayer test harness is excluded from the released mod.
 
 ## Install
 
-Build with `./gradlew build --max-workers=2` (Windows: `gradlew.bat build`), then put `build/libs/fantasy_feudalism_ecosystems-0.1.69.jar` in the `mods` folder of a NeoForge 21.1.262 instance. Install the mod on both the client and the server for multiplayer. The NeoForge installer installs the loader; it is not the mod JAR.
+Build with `./gradlew build --max-workers=2` (Windows: `gradlew.bat build`), then put `build/libs/fantasy_feudalism_ecosystems-0.1.69.jar` in the `mods` folder of a NeoForge 21.1.268 instance. Install the mod on both the client and the server for multiplayer. The NeoForge installer installs the loader; it is not the mod JAR.
 
 ## Version 0.1.67 changes
 

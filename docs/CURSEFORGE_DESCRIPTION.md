@@ -82,7 +82,7 @@ Server settings let you toggle:
 - Enderman block pickup.
 - Blaze aerial dashing.
 
-**Requires Minecraft 1.21.1, NeoForge 21.1.262 or later within Minecraft 1.21.1, and Java 21. Install the mod on both the server and every client.**
+**Requires Minecraft 1.21.1, NeoForge 21.1.268 or later within Minecraft 1.21.1, and Java 21. Install the mod on both the server and every client.**
 
 **Fantasy Feudalism: Mercenaries is optional.** Ecosystems includes compatibility for companion alliances, skeleton threat classification and synchronized guard inventories. Validation reports record dedicated-server GameTests and live checks with two graphical clients and Mercenaries **1.15.7**, covering item conservation, GUIs, combat, resource reloads, restarts and mob load. See the versioned reports in the repository for exact test counts and configuration limits.
 

@@ -21,8 +21,11 @@ def main():
     javac = str(java_home / "bin/javac") if (java_home / "bin/javac").is_file() else shutil.which("javac")
     if not java or not javac:
         parser.error("A full Java 21 JDK is required")
+    neo_version = next(line.split("=", 1)[1].strip() for line in
+                       (root / "gradle.properties").read_text().splitlines()
+                       if line.startswith("neo_version="))
     classpath = os.pathsep.join([str(root / "build/classes/java/main"),
-                                 str(root / "build/moddev/artifacts/neoforge-21.1.262.jar"),
+                                 str(root / f"build/moddev/artifacts/neoforge-{neo_version}.jar"),
                                  *manifest.read_text().splitlines()])
     source_path = "src/main/java/net/itsrileynj/fantasyfeudalismmobs/SkeletonBallistics.java"
     source = subprocess.run(["git", "show", f"{args.baseline}:{source_path}"], cwd=root,
