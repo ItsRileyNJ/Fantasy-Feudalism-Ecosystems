@@ -60,6 +60,8 @@
   "advancement.fantasy_feudalism_mobs.everyones_got_a_plan_until.description": "Be killed by a single Enderman hit while at full health.",
   "advancement.fantasy_feudalism_mobs.master_naturalist.title": "Master Naturalist",
   "advancement.fantasy_feudalism_mobs.master_naturalist.description": "Complete every other Ecosystems achievement.",
+  "entity.fantasy_feudalism_mobs.butterfly": "Butterfly",
+  "item.fantasy_feudalism_mobs.butterfly_spawn_egg": "Butterfly Spawn Egg",
   "entity.fantasy_feudalism_mobs.robin": "Robin",
   "item.fantasy_feudalism_mobs.robin_spawn_egg": "Robin Spawn Egg",
   "entity.fantasy_feudalism_mobs.blue_jay": "Blue Jay",

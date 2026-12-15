@@ -49,6 +49,10 @@ public final class SpawnHerd {
             setFlags(EnumSet.of(Flag.MOVE));
         }
 
+        private static boolean canLead(Animal candidate) {
+            return candidate.isAlive() && !(candidate instanceof Horse horse && horse.isTamed());
+        }
+
         @Override public boolean canUse() {
             if (animal.isLeashed() || animal.isPassenger() || animal.isVehicle() || !animal.getPersistentData().hasUUID(key(animal))) return false;
             if (nextScan-- > 0) return false;
@@ -56,13 +60,13 @@ public final class SpawnHerd {
             // Every member chooses the same stable leader while in range. Re-elect
             // from loaded herd members if that animal dies or leaves the area.
             leader = animal.level().getEntitiesOfClass(Animal.class, animal.getBoundingBox().inflate(48),
-                    other -> other.isAlive() && together(animal, other)).stream()
+                    other -> canLead(other) && together(animal, other)).stream()
                     .min(Comparator.comparing(Animal::getUUID)).orElse(animal);
             return leader != animal && animal.distanceToSqr(leader) > 36;
         }
 
         @Override public boolean canContinueToUse() {
-            return leader != null && leader.isAlive() && !animal.isLeashed() && !animal.isPassenger() && !animal.isVehicle()
+            return leader != null && canLead(leader) && !animal.isLeashed() && !animal.isPassenger() && !animal.isVehicle()
                     && together(animal, leader) && animal.distanceToSqr(leader) > 9 && animal.distanceToSqr(leader) < 2304;
         }
 

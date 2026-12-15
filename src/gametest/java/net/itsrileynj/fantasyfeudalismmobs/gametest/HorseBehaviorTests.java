@@ -60,6 +60,24 @@ public final class HorseBehaviorTests {
         h.succeedWhen(()->h.assertTrue(follower.distanceToSqr(leader)<16,"The separated horse walks back to its herd"));
     }
 
+    @GameTest(template = "test_empty")
+    public static void herdStopsFollowingTamedHorse(GameTestHelper h) {
+        floor(h);
+        var a = horse(h, 3, 8);
+        var b = horse(h, 14, 8);
+        group(h, b, group(h, a, null));
+        var leader = Comparator.comparing(Horse::getUUID).compare(a, b) < 0 ? a : b;
+        var follower = leader == a ? b : a;
+        var follow = new SpawnHerd.FollowHerdGoal(follower);
+        h.assertTrue(follow.canUse(), "The herd follows its wild leader");
+        follow.start();
+        leader.setTamed(true);
+        h.assertFalse(follow.canContinueToUse(), "An active follower releases a newly tamed leader");
+        follow.stop();
+        h.assertFalse(new SpawnHerd.FollowHerdGoal(follower).canUse(), "A tamed horse cannot be selected as herd leader");
+        h.succeed();
+    }
+
     @GameTest(template="test_empty")
     public static void grazingConsumesGrassAndUsesNativeHorsePose(GameTestHelper h) {
         floor(h);var horse=horse(h,8,8);horse.setNoAi(true);

@@ -76,6 +76,7 @@ public final class FantasyFeudalismMobs {
                     output.accept(net.itsrileynj.fantasyfeudalismmobs.rootworm.RootWormModule.ROOT_WORM_EGG.get());
                     SlimeVariants.addToCreativeTab(output);
                     output.accept(Leviathans.EGG.get());
+                    output.accept(Butterflies.EGG.get());
                 })
                 .build());
     }
@@ -86,6 +87,7 @@ public final class FantasyFeudalismMobs {
         net.itsrileynj.fantasyfeudalismmobs.scorpion.ScorpionModule.register(modEventBus);
         SlimeVariants.register(modEventBus);
         Leviathans.register(modEventBus);
+        Butterflies.register(modEventBus);
         BLOCKS.register(modEventBus);
         BLOCK_ENTITIES.register(modEventBus);
         ITEMS.register(modEventBus);
@@ -100,6 +102,7 @@ public final class FantasyFeudalismMobs {
             if(event.getTabKey().equals(net.minecraft.world.item.CreativeModeTabs.SPAWN_EGGS)) {
                 event.accept(FIELD_MOUSE_SPAWN_EGG.get());for(var egg:Birds.EGGS)event.accept(egg.get());
                 event.accept(Leviathans.EGG.get());
+                event.accept(Butterflies.EGG.get());
             }
         });
         modEventBus.addListener(FeudalEvents::spawnPlacements);

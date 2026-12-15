@@ -231,6 +231,31 @@ public final class LeviathanTests {
         });
     }
 
+    @GameTest(template = "test_empty", timeoutTicks = 300)
+    public static void leviathanKillsDrownedInOneBiteAndStartsCooldown(GameTestHelper h) {
+        for (int x = 1; x < 34; x++) for (int z = 1; z < 26; z++) {
+            h.setBlock(x, 1, z, Blocks.STONE);
+            for (int y = 2; y <= 9; y++) h.setBlock(x, y, z, Blocks.WATER);
+        }
+        var fish = h.spawn(Leviathans.ENTITY.get(), 10, 4, 13);
+        var first = h.spawn(EntityType.DROWNED, 20, 4, 13);
+        var second = h.spawn(EntityType.DROWNED, 23, 4, 13);
+        for (var drowned : List.of(first, second)) {
+            drowned.setNoAi(true);
+            drowned.setNoGravity(true);
+            drowned.getAttribute(Attributes.MAX_HEALTH).setBaseValue(60);
+            drowned.setHealth(60);
+        }
+        h.succeedWhen(() -> {
+            h.assertFalse(first.isAlive(), "The closest drowned dies from a single bite at full health");
+            h.assertTrue(second.getHealth() == 60 && fish.getTarget() == null,
+                    "The Leviathan leaves other drowned alone during its cooldown");
+            long cooldown = fish.saveWithoutId(new CompoundTag()).getLong("NextDrownedBite")
+                    - h.getLevel().getGameTime();
+            h.assertTrue(cooldown >= 1199 && cooldown <= 1200, "The bite starts a saved one-minute cooldown");
+        });
+    }
+
     @GameTest(template = "test_empty", batch = "leviathan_hunt", timeoutTicks = 750)
     public static void leviathanHuntPausesLungesBitesAndStartsAgain(GameTestHelper h) {
         for (int x = 1; x < 39; x++) for (int z = 1; z < 39; z++) {

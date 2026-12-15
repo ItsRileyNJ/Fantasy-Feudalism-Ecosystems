@@ -1,5 +1,6 @@
 package net.itsrileynj.fantasyfeudalismmobs;
 
+import java.util.Comparator;
 import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -16,12 +17,14 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.control.LookControl;
 import net.minecraft.world.entity.animal.WaterAnimal;
+import net.minecraft.world.entity.monster.Drowned;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.vehicle.Boat;
@@ -48,6 +51,8 @@ public final class Leviathan extends WaterAnimal implements Enemy {
     private static final int BETWEEN_BITES_CIRCLE_TICKS = 260;
     private static final int FAST_EXIT_TICKS = 6;
     private static final int BITE_EXIT_TICKS = 9;
+    private static final int DROWNED_HUNT_COOLDOWN = 60 * 20;
+    private static final int DROWNED_HUNT_RANGE = 24;
     private static final double ORBIT_RADIUS = 20;
     private static final double CRUISE_SPEED = .17;
     private static final double BOAT_FOLLOW_DISTANCE = 8;
@@ -85,6 +90,8 @@ public final class Leviathan extends WaterAnimal implements Enemy {
     private int phaseTicks;
     private int circleDuration = CIRCLE_TICKS;
     private int scanDelay;
+    private long nextDrownedBite;
+    private long nextDrownedScan;
     private int screechDelay = -1;
     @Nullable
     private Player followedBoatRider;
@@ -160,12 +167,14 @@ public final class Leviathan extends WaterAnimal implements Enemy {
     public void addAdditionalSaveData(CompoundTag tag) {
         super.addAdditionalSaveData(tag);
         tag.putBoolean("CreativeSpawn", creativeSpawn);
+        tag.putLong("NextDrownedBite", nextDrownedBite);
     }
 
     @Override
     public void readAdditionalSaveData(CompoundTag tag) {
         super.readAdditionalSaveData(tag);
         creativeSpawn = tag.getBoolean("CreativeSpawn");
+        nextDrownedBite = tag.getLong("NextDrownedBite");
     }
 
     public static AttributeSupplier.Builder attributes() {
@@ -414,7 +423,8 @@ public final class Leviathan extends WaterAnimal implements Enemy {
     public void travel(Vec3 input) {
         if (isEffectiveAi() && isInWater()) {
             move(MoverType.SELF, getDeltaMovement());
-            if (previousMouth != null && huntPhase() == LUNGE && getTarget() instanceof Player prey) {
+            LivingEntity prey = getTarget();
+            if (previousMouth != null && huntPhase() == LUNGE && (prey instanceof Player || prey instanceof Drowned)) {
                 checkBite(prey);
             }
             setDeltaMovement(getDeltaMovement().scale(huntPhase() == SNAP ? .98 : .91));
@@ -450,18 +460,28 @@ public final class Leviathan extends WaterAnimal implements Enemy {
             return;
         }
         if (huntPhase() == STARE || huntPhase() == LUNGE) {
-            Player swimmer = getTarget() instanceof Player player && isHuntableChargeTarget(player)
-                    && hasLineOfSight(attackTarget(player)) ? player : null;
+            LivingEntity prey = null;
+            if (getTarget() instanceof Drowned drowned) {
+                if (!canHuntDrowned(drowned)) {
+                    setTarget(null);
+                    enter(CIRCLE);
+                    return;
+                }
+                prey = drowned;
+            } else if (getTarget() instanceof Player player
+                    && isHuntableChargeTarget(player) && hasLineOfSight(attackTarget(player))) {
+                prey = player;
+            }
             phaseTicks++;
-            if (huntPhase() == STARE) stare(swimmer);
-            else lunge(swimmer);
+            if (huntPhase() == STARE) stare(prey);
+            else lunge(prey);
             return;
         }
         tickScreech();
         if (followSurfaceBoat()) return;
         Player prey = getTarget() instanceof Player player && validPrey(player) ? player : null;
         if (prey == null) {
-            if (getTarget() != null) setTarget(null);
+            if (getTarget() instanceof Player) setTarget(null);
             if (huntPhase() != CIRCLE) enter(CIRCLE);
             if (--scanDelay <= 0) {
                 scanDelay = 12;
@@ -473,7 +493,7 @@ public final class Leviathan extends WaterAnimal implements Enemy {
                 }
             }
             if (prey == null) {
-                patrol(true);
+                if (!huntDrowned()) patrol(true);
                 return;
             }
         }
@@ -481,6 +501,41 @@ public final class Leviathan extends WaterAnimal implements Enemy {
         stopPatrol();
         phaseTicks++;
         circle(prey);
+    }
+
+    private boolean huntDrowned() {
+        long now = level().getGameTime();
+        if (now < nextDrownedBite) return false;
+
+        Drowned prey = getTarget() instanceof Drowned drowned && canHuntDrowned(drowned) ? drowned : null;
+        if (prey == null && now >= nextDrownedScan) {
+            nextDrownedScan = now + 20;
+            prey = level().getEntitiesOfClass(Drowned.class, getBoundingBox().inflate(DROWNED_HUNT_RANGE),
+                    this::canHuntDrowned).stream().min(Comparator.comparingDouble(this::distanceToSqr)).orElse(null);
+            if (prey != null) {
+                setTarget(prey);
+                if (getTarget() != prey) return false;
+            }
+        }
+        if (prey == null) {
+            if (getTarget() instanceof Drowned) setTarget(null);
+            return false;
+        }
+
+        stopPatrol();
+        Vec3 aim = aimAt(prey);
+        if (aim.lengthSqr() > 14 * 14) {
+            swim(aim, CRUISE_SPEED * 1.5, true);
+        } else {
+            startWindup(prey, aim);
+        }
+        return true;
+    }
+
+    private boolean canHuntDrowned(Drowned drowned) {
+        return drowned.isAlive() && drowned.level() == level() && drowned.isInWater()
+                && distanceToSqr(drowned) <= DROWNED_HUNT_RANGE * DROWNED_HUNT_RANGE
+                && hasWaterDepth(drowned.position(), MIN_HUNT_WATER_DEPTH) && hasLineOfSight(drowned);
     }
 
     private enum BoatBreakoff { NONE, BRAKING, TURNING, DIVING }
@@ -614,8 +669,8 @@ public final class Leviathan extends WaterAnimal implements Enemy {
         return player.level() == level() && player.isAlive() && !player.isCreative() && !player.isSpectator();
     }
 
-    private static Entity attackTarget(Player player) {
-        return player.getVehicle() instanceof Boat boat ? boat : player;
+    private static Entity attackTarget(LivingEntity prey) {
+        return prey instanceof Player player && player.getVehicle() instanceof Boat boat ? boat : prey;
     }
 
     private void tickScreech() {
@@ -647,7 +702,7 @@ public final class Leviathan extends WaterAnimal implements Enemy {
         }
     }
 
-    private Vec3 aimAt(Player prey) {
+    private Vec3 aimAt(LivingEntity prey) {
         Entity target = attackTarget(prey);
         return target.position().add(0, target.getBbHeight() * .55, 0).subtract(position().add(0, 1.1, 0));
     }
@@ -657,10 +712,7 @@ public final class Leviathan extends WaterAnimal implements Enemy {
         double distance = aim.length();
         if (phaseTicks >= circleDuration && distance >= 17 && distance <= 22 && hasLineOfSight(prey)) {
             circleDuration = CIRCLE_TICKS;
-            charge = aim.normalize();
-            enter(STARE);
-            playSound(Leviathans.GROWL.get(), 1F, 1F);
-            stare(prey);
+            startWindup(prey, aim);
             return;
         }
         Vec3 outward = new Vec3(-aim.x, 0, -aim.z).normalize();
@@ -672,7 +724,14 @@ public final class Leviathan extends WaterAnimal implements Enemy {
         if (!swim(course, CRUISE_SPEED, true) && phaseTicks % 20 == 0) orbitDirection = -orbitDirection;
     }
 
-    private void stare(@Nullable Player prey) {
+    private void startWindup(LivingEntity prey, Vec3 aim) {
+        charge = aim.normalize();
+        enter(STARE);
+        playSound(Leviathans.GROWL.get(), 1F, 1F);
+        stare(prey);
+    }
+
+    private void stare(@Nullable LivingEntity prey) {
         if (prey != null) {
             Vec3 aim = aimAt(prey).normalize();
             if (aim.lengthSqr() > 0) charge = aim;
@@ -698,7 +757,7 @@ public final class Leviathan extends WaterAnimal implements Enemy {
         enter(LUNGE);
     }
 
-    private void lunge(@Nullable Player prey) {
+    private void lunge(@Nullable LivingEntity prey) {
         if (phaseTicks <= PUSH_OFF_FOLLOW_THROUGH_TICKS) {
             entityData.set(PUSH_OFF_TICK, (byte) (PUSH_OFF_TICKS + phaseTicks));
         } else {
@@ -731,22 +790,43 @@ public final class Leviathan extends WaterAnimal implements Enemy {
         return position().add(0, 1.1, 0).add(forward.scale(MOUTH_OFFSET));
     }
 
-    private void checkBite(Player prey) {
+    private void checkBite(LivingEntity prey) {
         Vec3 mouth = mouthPosition();
         Entity target = attackTarget(prey);
         AABB hitbox = target.getBoundingBox().inflate(.44, .67, .44);
         Vec3 contact = hitbox.contains(previousMouth) ? previousMouth
                 : hitbox.clip(previousMouth, mouth).orElse(null);
+        Vec3 jawBase = position().add(0, 1.1, 0);
+        if (contact == null && prey instanceof Drowned) {
+            // Small prey can swim between the Leviathan's mouth and the base of its jaws.
+            contact = hitbox.contains(jawBase) ? jawBase : hitbox.clip(jawBase, mouth).orElse(null);
+        }
         Vec3 momentum = getDeltaMovement();
-        if (contact != null && level().clip(new ClipContext(position().add(0, 1.1, 0), contact,
+        if (contact != null && level().clip(new ClipContext(jawBase, contact,
                 ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, this)).getType() == HitResult.Type.MISS) {
-            boolean hitRider = doHurtTarget(prey);
+            boolean hitPrey;
+            if (prey instanceof Drowned drowned) {
+                long now = level().getGameTime();
+                if (now < nextDrownedBite || !drowned.isAlive()) return;
+                var source = damageSources().mobAttack(this);
+                drowned.hurt(source, 1000F);
+                if (drowned.isAlive()) {
+                    // Finish the bite even through armor, effects or the normal damage immunity window.
+                    drowned.setHealth(0);
+                    drowned.die(source);
+                }
+                nextDrownedBite = now + DROWNED_HUNT_COOLDOWN;
+                setTarget(null);
+                hitPrey = true;
+            } else {
+                hitPrey = doHurtTarget(prey);
+            }
             boolean hitBoat = target instanceof Boat boat
                     && boat.hurt(damageSources().mobAttack(this), (float) getAttributeValue(Attributes.ATTACK_DAMAGE));
-            if (!hitRider && !hitBoat) return;
+            if (!hitPrey && !hitBoat) return;
             playSound(Leviathans.BITE.get(), 1F, .65F);
             setDeltaMovement(momentum);
-            circleDuration = BETWEEN_BITES_CIRCLE_TICKS;
+            if (prey instanceof Player) circleDuration = BETWEEN_BITES_CIRCLE_TICKS;
             enter(SNAP);
         }
     }

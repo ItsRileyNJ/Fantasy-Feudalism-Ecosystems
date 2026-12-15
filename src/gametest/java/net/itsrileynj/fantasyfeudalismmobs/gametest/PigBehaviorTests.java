@@ -30,7 +30,7 @@ public final class PigBehaviorTests {
     private static void dig(Pig p,long seed) { var g=new PigGoals.Dig(p);g.start();p.getRandom().setSeed(seed);for(int i=0;i<90;i++)g.tick();g.stop(); }
 
     @GameTest(template="test_empty")
-    public static void soilOddsAndMushroomTypesMatchActualSingleItemDrops(GameTestHelper h) {
+    public static void soilOddsAndBonusMushroomsMatchActualDrops(GameTestHelper h) {
         floor(h);var p=pig(h,8,8);
         var soils=List.of(Blocks.PODZOL,Blocks.ROOTED_DIRT,Blocks.COARSE_DIRT,Blocks.DIRT);
         double[] chances={.8,.5,.15,0};
@@ -40,9 +40,11 @@ public final class PigBehaviorTests {
             for(int seed=0;seed<100;seed++) {
                 long rngSeed=seed*0x9E3779B97F4A7C15L;var expected=RandomSource.create(rngSeed);boolean found=expected.nextDouble()<chances[soil];
                 var type=found?(expected.nextFloat()<.8F?Items.BROWN_MUSHROOM:Items.RED_MUSHROOM):Items.AIR;
+                int count=found?(expected.nextFloat()<.25F?2:1):0;
                 dig(p,rngSeed);var drops=drops(p);
-                h.assertTrue(drops.size()==(found?1:0),"Exactly one mushroom per successful dig, including extra ticks after completion");
-                if(found)h.assertTrue(drops.getFirst().getItem().is(type)&&drops.getFirst().getItem().getCount()==1,"Successful finds use 80% brown / 20% red");
+                h.assertTrue(drops.size()==(found?1:0),"A successful dig emits one stack and extra ticks cannot emit another");
+                if(found)h.assertTrue(drops.getFirst().getItem().is(type)&&drops.getFirst().getItem().getCount()==count,
+                        "Successful finds use 80% brown / 20% red, with a 25% chance of a bonus mushroom");
                 drops.forEach(Entity::discard);
             }
             h.assertTrue(h.getBlockState(new BlockPos(8,1,8)).is(soils.get(soil)),"Digging leaves soil intact");

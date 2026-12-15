@@ -7,6 +7,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Block;
 
@@ -18,6 +19,7 @@ public final class PigGoals {
     }
 
     public static final class Dig extends Goal {
+        private static final float EXTRA_MUSHROOM_CHANCE = .25F;
         private final Pig pig;
         private int remaining;
         public Dig(Pig pig) { this.pig=pig;setFlags(EnumSet.of(Flag.MOVE,Flag.LOOK,Flag.JUMP)); }
@@ -47,7 +49,9 @@ public final class PigGoals {
             pig.level().levelEvent(2001, soil, Block.getId(state));
             pig.playSound(state.getSoundType().getHitSound(), .35F, .8F);
             if (remaining == 12 && pig.getRandom().nextDouble() < chance) {
-                pig.spawnAtLocation(pig.getRandom().nextFloat() < .8F ? Items.BROWN_MUSHROOM : Items.RED_MUSHROOM);
+                var mushroom = pig.getRandom().nextFloat() < .8F ? Items.BROWN_MUSHROOM : Items.RED_MUSHROOM;
+                int count = pig.getRandom().nextFloat() < EXTRA_MUSHROOM_CHANCE ? 2 : 1;
+                pig.spawnAtLocation(new ItemStack(mushroom, count));
             }
         }
     }

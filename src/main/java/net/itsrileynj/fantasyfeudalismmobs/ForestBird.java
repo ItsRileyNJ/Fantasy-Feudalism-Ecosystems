@@ -17,6 +17,7 @@ import net.minecraft.world.entity.ai.goal.*;
 import net.minecraft.world.entity.ai.navigation.*;
 import net.minecraft.world.entity.animal.FlyingAnimal;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.*;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
@@ -27,6 +28,10 @@ public final class ForestBird extends PathfinderMob implements FlyingAnimal {
     private final BirdKind kind;
     private final PathNavigation groundNavigation,airNavigation;
     private final MoveControl groundControl,airControl;
+    private static final int FEATHER_COOLDOWN = 4 * 60 * 20;
+    private static final int FEATHER_ROLL_INTERVAL = 20;
+    private static final float FEATHER_CHANCE = .01F;
+    private long nextFeatherDrop;
     private float oldFlight,flight;
     private UUID flock,partnerId;
     private ForestBird cachedPartner;
@@ -114,6 +119,18 @@ public final class ForestBird extends PathfinderMob implements FlyingAnimal {
         }
         if(level().isClientSide) { oldFlight=flight;flight+=Mth.clamp((isFlying()?1:0)-flight,-.15F,.15F); }
     }
+    @Override
+    protected void customServerAiStep() {
+        super.customServerAiStep();
+        long now = level().getGameTime();
+        if (flightActive() && !onGround() && !isInWater() && now >= nextFeatherDrop
+                && Math.floorMod(now + getId(), FEATHER_ROLL_INTERVAL) == 0
+                && getRandom().nextFloat() < FEATHER_CHANCE) {
+            nextFeatherDrop = now + FEATHER_COOLDOWN;
+            spawnAtLocation(Items.FEATHER);
+        }
+    }
+
     @Override public void travel(Vec3 input) {
         Vec3 before=position();super.travel(input);
         if(level().isClientSide||!flightActive())return;
@@ -162,11 +179,13 @@ public final class ForestBird extends PathfinderMob implements FlyingAnimal {
         return result;
     }
     @Override public void addAdditionalSaveData(CompoundTag tag) {
+        tag.putLong("NextFeatherDrop", nextFeatherDrop);
         super.addAdditionalSaveData(tag);if(flock!=null)tag.putUUID("BirdFlock",flock);tag.putLong("NextBirdFlight",nextFlight);if(partnerId!=null)tag.putUUID("BirdPartner",partnerId);
     }
     @Override public void readAdditionalSaveData(CompoundTag tag) {
         super.readAdditionalSaveData(tag);partnerId=tag.hasUUID("BirdPartner")?tag.getUUID("BirdPartner"):null;cachedPartner=null;missingPartnerSince=0;flock=tag.hasUUID("BirdFlock")?tag.getUUID("BirdFlock"):null;
         if(tag.contains("NextBirdFlight"))nextFlight=Math.min(tag.getLong("NextBirdFlight"),level().getGameTime()+160);else scheduleFlight();
+        nextFeatherDrop = tag.getLong("NextFeatherDrop");
         // An unloaded flight must resume through the flight goal, never remain saved in a hovering pose.
         setFlying(false);setNoGravity(false);
     }
